@@ -1,0 +1,28 @@
+name: "My Garden"
+version: "0.1.0"
+slug: "my_garden"
+description: "Visual plant catalog, seasonal care hub, photo archive, and full-featured MCP server backed by SQLite."
+url: "https://github.com/georgi-kirakosyan/ha-my-garden"
+arch:
+  - aarch64
+  - amd64
+image: "ghcr.io/georgi-kirakosyan/ha-my-garden"
+startup: application
+boot: auto
+ingress: true
+ingress_port: 8080
+panel_icon: "mdi:sprout"
+panel_title: "My Garden"
+watchdog: "http://[HOST]:[PORT:8080]/api/health"
+ports:
+  8080/tcp: null
+ports_description:
+  8080/tcp: "Optional direct HTTP & MCP endpoint (POST /mcp). Leave empty for Ingress-only."
+map:
+  - addon_config:rw
+options:
+  mcp_token: ""
+  garden_name: "My Garden"
+schema:
+  mcp_token: "password?"
+  garden_name: "str?"

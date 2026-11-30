@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Plant Catalog — My Garden</title>
+  <link rel="stylesheet" href="static/styles.css">
+</head>
+<body data-page="catalog">
+  <div id="appNav"></div>
+  <div id="serverBanner" class="server-banner"></div>
+
+  <main>
+    <header class="page-header">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="section-eyebrow">04 &middot; Botanical Inventory</div>
+            <div class="section-title-row">
+              <h1 class="section-title">Plant Catalog by Zone</h1>
+            </div>
+            <p class="section-desc">Your garden photos side-by-side with full-season reference photos. Click local or reference thumbnails to switch views, click any photo to zoom, add photos, or edit plants right into <code>garden.db</code>.</p>
+          </div>
+          <div class="section-controls">
+            <button type="button" class="btn btn-primary btn-sm" id="togglePlantForm">+ Add Plant</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <div class="container page-body">
+      <form class="add-drawer" id="plantForm">
+        <h2 class="add-drawer-title">Add a Plant to Catalog</h2>
+        <div class="form-grid plant-form-grid">
+          <div class="form-field">
+            <label for="newPlantName">English Name *</label>
+            <input id="newPlantName" type="text" required placeholder="e.g., Black Mission Fig">
+          </div>
+          <div class="form-field">
+            <label for="newPlantRu">Alternate / Local Name (optional)</label>
+            <input id="newPlantRu" type="text" placeholder="e.g., Cultivar or local name">
+          </div>
+          <div class="form-field">
+            <label for="newPlantSci">Latin Scientific Name</label>
+            <input id="newPlantSci" type="text" placeholder="e.g., Ficus carica">
+          </div>
+          <div class="form-field">
+            <label for="newPlantZone">Garden Zone *</label>
+            <select id="newPlantZone" required></select>
+          </div>
+          <div class="form-field">
+            <label for="newPlantOrder">Order / Location Label</label>
+            <input id="newPlantOrder" type="text" placeholder="e.g., Tree 13 or Bed B">
+          </div>
+          <div class="form-field">
+            <label for="newPlantStatus">ID Status</label>
+            <select id="newPlantStatus">
+              <option value="Confirmed">Confirmed</option>
+              <option value="High Confidence">High Confidence</option>
+              <option value="Medium-High">Medium-High</option>
+              <option value="Verify in Spring" selected>Verify in Spring</option>
+              <option value="Seasonal Annual">Seasonal Annual</option>
+            </select>
+          </div>
+          <div class="form-field span-full">
+            <label for="newPlantNotes">Care &amp; Observation Notes</label>
+            <textarea id="newPlantNotes" placeholder="Sun exposure, soil needs, pruning plan, or safety notes..."></textarea>
+          </div>
+          <div class="form-field">
+            <label for="newPlantPhotoFile">Initial Garden Photo (optional)</label>
+            <input id="newPlantPhotoFile" type="file" accept="image/*">
+          </div>
+          <div class="form-field">
+            <label for="newPlantPhotoDate">Photo Shoot Date</label>
+            <input id="newPlantPhotoDate" type="date">
+          </div>
+          <div class="form-field">
+            <label for="newPlantPhotoCaption">Photo Caption</label>
+            <input id="newPlantPhotoCaption" type="text" placeholder="e.g., Newly planted along warm wall">
+          </div>
+          <div class="form-field">
+            <label for="newPlantWiki">Wikipedia URL (optional)</label>
+            <input id="newPlantWiki" type="url" placeholder="https://en.wikipedia.org/wiki/...">
+          </div>
+          <div class="form-field">
+            <label for="newPlantRefUrl">Reference Photo URL (optional)</label>
+            <input id="newPlantRefUrl" type="url" placeholder="https://...">
+          </div>
+          <div class="form-field">
+            <label for="newPlantRefAttr">Reference Attribution (optional)</label>
+            <input id="newPlantRefAttr" type="text" placeholder="e.g., iNaturalist &middot; CC-BY">
+          </div>
+        </div>
+        <div class="form-error" id="plantFormError" role="alert"></div>
+        <div class="form-actions">
+          <button type="button" class="btn btn-outline btn-sm" id="cancelPlantForm">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm" id="savePlantBtn">Save to SQLite</button>
+        </div>
+      </form>
+
+      <div class="catalog-toolbar">
+        <div class="catalog-row">
+          <div class="pills" id="zoneFilters"></div>
+        </div>
+        <div class="catalog-row">
+          <div class="search-box">
+            <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+            </svg>
+            <input class="search-input" id="search" type="search" placeholder="Search plant names, Latin name, zone, or care notes...">
+            <button type="button" class="search-clear" id="searchClear" aria-label="Clear search">&times;</button>
+          </div>
+          <div class="catalog-right">
+            <span class="count-pill num" id="countPill">Loading...</span>
+            <div class="view-toggle" role="group" aria-label="Catalog layout">
+              <button type="button" class="view-btn active" data-view="detailed">Detailed</button>
+              <button type="button" class="view-btn" data-view="compact">Compact</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="catalogContainer"></div>
+    </div>
+  </main>
+
+  <div id="appFooter"></div>
+  <script src="static/app.js"></script>
+</body>
+</html>

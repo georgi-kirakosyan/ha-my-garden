@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.DS_Store
+.venv/
+garden.db
+garden.db-wal
+garden.db-shm
+garden.db-journal
+dev_data/
+photos/
+assets/

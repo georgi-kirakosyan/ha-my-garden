@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tasks To Do — My Garden</title>
+  <link rel="stylesheet" href="static/styles.css">
+</head>
+<body data-page="tasks">
+  <div id="appNav"></div>
+  <div id="serverBanner" class="server-banner"></div>
+
+  <main>
+    <header class="page-header">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="section-eyebrow">01 &middot; Seasonal Action Plan</div>
+            <div class="section-title-row">
+              <h1 class="section-title">Tasks To Do</h1>
+            </div>
+            <p class="section-desc">Prioritized by season with local weather windows. Every check-off, edit, or new task saves directly to <code>garden.db</code>.</p>
+          </div>
+          <div class="section-controls">
+            <div class="progress-wrap">
+              <span class="num" id="taskProgressText">0 / 0 done</span>
+              <div class="progress-track"><div class="progress-fill" id="taskProgressBar"></div></div>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="toggleTaskForm">+ Add Task</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <div class="container page-body">
+      <form class="add-drawer" id="taskForm">
+        <h2 class="add-drawer-title" id="taskFormTitle">Add a Garden Task</h2>
+        <input type="hidden" id="editTaskId" value="">
+        <div class="form-grid">
+          <div class="form-field span-2">
+            <label for="newTaskTitle">Task *</label>
+            <input id="newTaskTitle" type="text" required placeholder="e.g., Check drip emitters in Planter Beds A–C">
+          </div>
+          <div class="form-field">
+            <label for="newTaskPhase">Timing Phase</label>
+            <select id="newTaskPhase">
+              <option value="now">Do Now (Nov–Dec)</option>
+              <option value="winter">Late Winter (Feb–Mar)</option>
+              <option value="spring">Spring &amp; Summer</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="newTaskPlant">Plant / Zone</label>
+            <select id="newTaskPlant"></select>
+          </div>
+          <div class="form-field">
+            <label for="newTaskRu">Alternate / Local Title (optional)</label>
+            <input id="newTaskRu" type="text" placeholder="e.g., Local language or cultivar note">
+          </div>
+          <div class="form-field">
+            <label for="newTaskWeather">Weather / Timing Window</label>
+            <input id="newTaskWeather" type="text" placeholder="e.g., Dry day > +4 °C">
+          </div>
+          <div class="form-field span-2">
+            <label for="newTaskNotes">Notes (optional)</label>
+            <input id="newTaskNotes" type="text" placeholder="Steps, safety re-entry notes, or dose details...">
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn btn-outline btn-sm" id="cancelTaskForm">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm" id="saveTaskBtn">Save to SQLite</button>
+        </div>
+      </form>
+
+      <div class="filter-bar">
+        <div class="pills" id="taskFilters"></div>
+      </div>
+
+      <div id="tasksContainer"></div>
+
+      <!-- Care History Log -->
+      <section class="care-history-section" id="care-log">
+        <div class="section-head" style="margin-bottom: 1.1rem;">
+          <div>
+            <div class="section-eyebrow">Year-Over-Year Care History</div>
+            <div class="section-title-row">
+              <h2 class="section-title" style="font-size: 1.45rem;">Completed Care Log</h2>
+            </div>
+            <p class="section-desc">Log exact dates, affected plants, and products/doses so sprays and feedings are never accidentally doubled.</p>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" id="toggleCareForm">+ Log Care Entry</button>
+        </div>
+
+        <form class="add-drawer" id="careForm">
+          <h3 class="add-drawer-title">Log Completed Treatment or Work</h3>
+          <div class="form-grid">
+            <div class="form-field">
+              <label for="careDate">Date *</label>
+              <input id="careDate" type="date" required>
+            </div>
+            <div class="form-field">
+              <label for="carePlant">Affected Plant / Zone *</label>
+              <input id="carePlant" type="text" required placeholder="e.g., Apple Tree &amp; Main Garden">
+            </div>
+            <div class="form-field span-2">
+              <label for="careAction">What Was Done *</label>
+              <input id="careAction" type="text" required placeholder="e.g., Dormant winter pruning &amp; soapy wash">
+            </div>
+            <div class="form-field">
+              <label for="careProduct">Product &amp; Dose</label>
+              <input id="careProduct" type="text" placeholder="e.g., Potassium soap 200 ml / 10 L">
+            </div>
+            <div class="form-field">
+              <label for="careNotes">Notes</label>
+              <input id="careNotes" type="text" placeholder="Weather, observations, re-entry timing...">
+            </div>
+          </div>
+          <div class="form-actions">
+            <button type="button" class="btn btn-outline btn-sm" id="cancelCareForm">Cancel</button>
+            <button type="submit" class="btn btn-primary btn-sm">Save Log Entry</button>
+          </div>
+        </form>
+
+        <div id="careLogContainer"></div>
+      </section>
+    </div>
+  </main>
+
+  <div id="appFooter"></div>
+  <script src="static/app.js"></script>
+</body>
+</html>

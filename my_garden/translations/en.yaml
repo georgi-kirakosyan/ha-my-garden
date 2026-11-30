@@ -1,0 +1,12 @@
+configuration:
+  mcp_token:
+    name: MCP Bearer Token
+    description: >-
+      Optional secret token required in the Authorization: Bearer header for
+      POST /mcp requests when port 8080/tcp is exposed. Strongly recommended if
+      you enable external access to the MCP endpoint.
+  garden_name:
+    name: Garden Name
+    description: >-
+      Display title shown in the navigation bar and Overview page when not
+      overridden in the garden profile.

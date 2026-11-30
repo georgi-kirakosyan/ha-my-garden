@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Garden — Care Hub &amp; Visual Catalog</title>
+  <link rel="stylesheet" href="static/styles.css">
+</head>
+<body data-page="overview">
+  <div id="appNav"></div>
+  <div id="serverBanner" class="server-banner"></div>
+
+  <main>
+    <header class="hero">
+      <svg class="hero-art" viewBox="0 0 400 400" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+        <circle cx="230" cy="190" r="150"/>
+        <circle cx="230" cy="190" r="105" stroke-dasharray="4 6"/>
+        <path d="M110 330 C 165 250, 210 175, 315 75"/>
+        <path d="M180 235 C 145 200, 145 145, 195 120 C 215 160, 210 205, 180 235 Z"/>
+        <path d="M225 182 C 265 185, 305 165, 325 122 C 280 118, 240 142, 225 182 Z"/>
+        <path d="M150 280 C 200 288, 250 265, 275 215 C 225 210, 175 235, 150 280 Z"/>
+      </svg>
+      <div class="container">
+        <div class="hero-inner">
+          <span class="hero-eyebrow" id="heroLocation">Local SQLite &middot; Home Assistant Ready</span>
+          <h1 id="heroTitle">My Garden — Care Hub &amp; Visual Catalog</h1>
+          <p class="hero-sub">
+            Dedicated pages for your seasonal tasks, shopping list, care &amp; pruning guides, and visual plant catalog—persisted in local SQLite (<code>garden.db</code>) and fully controllable via MCP.
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-cream" href="tasks.html?filter=now">
+              <span class="dot dot-urgent"></span>
+              <span id="heroUrgentLabel">Urgent Tasks</span>
+            </a>
+            <a class="btn btn-ghost-light" href="shopping.html">Open Shopping List</a>
+            <a class="btn btn-ghost-light" href="catalog.html">Browse Plant Catalog</a>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <div class="container overview-strip-wrap">
+      <div class="overview-grid">
+        <a class="stat-card accent-urgent" href="tasks.html">
+          <div class="stat-top"><span class="stat-label">Tasks To Do</span><span class="stat-arrow">&rarr;</span></div>
+          <div class="stat-value num" id="statTasksValue">&mdash;</div>
+          <div class="stat-sub" id="statTasksSub">Loading from SQLite...</div>
+        </a>
+        <a class="stat-card accent-ochre" href="shopping.html">
+          <div class="stat-top"><span class="stat-label">Things To Buy</span><span class="stat-arrow">&rarr;</span></div>
+          <div class="stat-value num" id="statShopValue">&mdash;</div>
+          <div class="stat-sub" id="statShopSub">Loading from SQLite...</div>
+        </a>
+        <a class="stat-card" href="guides.html">
+          <div class="stat-top"><span class="stat-label">Care &amp; Pruning Guides</span><span class="stat-arrow">&rarr;</span></div>
+          <div class="stat-value num" id="statGuidesValue">&mdash;</div>
+          <div class="stat-sub" id="statGuidesSub">Pruning, pest &amp; care guides</div>
+        </a>
+        <a class="stat-card accent-sage" href="catalog.html">
+          <div class="stat-top"><span class="stat-label">Plant Catalog</span><span class="stat-arrow">&rarr;</span></div>
+          <div class="stat-value num" id="statPlantsValue">&mdash;</div>
+          <div class="stat-sub" id="statPlantsSub">Zones &middot; Multi-photo catalog</div>
+        </a>
+      </div>
+    </div>
+
+    <div class="container" style="padding-bottom: 3.5rem;">
+      <div class="dash-grid">
+        <section class="dash-panel">
+          <div class="dash-panel-head">
+            <h2>Do Now &middot; Urgent Tasks</h2>
+            <a class="dash-link" href="tasks.html">View all tasks &rarr;</a>
+          </div>
+          <ul class="dash-list" id="dashUrgentTasks"></ul>
+        </section>
+
+        <section class="dash-panel">
+          <div class="dash-panel-head">
+            <h2>Next Up &middot; Things To Buy</h2>
+            <a class="dash-link" href="shopping.html">Open shopping list &rarr;</a>
+          </div>
+          <ul class="dash-list" id="dashShopping"></ul>
+        </section>
+      </div>
+
+      <h2 class="sub-heading">Browse Catalog by Garden Zone</h2>
+      <div class="zones-overview-grid" id="dashZones"></div>
+
+      <section class="profile-card">
+        <h2>Garden Profile &amp; Safety Guardrails</h2>
+        <div class="profile-grid" id="dashProfile"></div>
+      </section>
+    </div>
+  </main>
+
+  <div id="appFooter"></div>
+  <script src="static/app.js"></script>
+</body>
+</html>

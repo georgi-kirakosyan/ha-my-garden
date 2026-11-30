@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Things To Buy — My Garden</title>
+  <link rel="stylesheet" href="static/styles.css">
+</head>
+<body data-page="shopping">
+  <div id="appNav"></div>
+  <div id="serverBanner" class="server-banner"></div>
+
+  <main>
+    <header class="page-header">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="section-eyebrow">02 &middot; Supplies &amp; Garden Center List</div>
+            <div class="section-title-row">
+              <h1 class="section-title">Things To Buy</h1>
+            </div>
+            <p class="section-desc">Treatments, trellis hardware, pruning tools, and soil amendments linked to your garden—saved directly in <code>garden.db</code>.</p>
+          </div>
+          <div class="section-controls">
+            <div class="progress-wrap">
+              <span class="num" id="shopProgressText">0 / 0 bought</span>
+              <div class="progress-track"><div class="progress-fill" id="shopProgressBar"></div></div>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" id="copyShopBtn">Copy Needed List</button>
+            <button type="button" class="btn btn-primary btn-sm" id="toggleShopForm">+ Add Item</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <div class="container page-body">
+      <form class="add-drawer" id="shopForm">
+        <h2 class="add-drawer-title" id="shopFormTitle">Add an Item to Buy</h2>
+        <input type="hidden" id="editShopId" value="">
+        <div class="form-grid">
+          <div class="form-field span-2">
+            <label for="newShopName">Item Name *</label>
+            <input id="newShopName" type="text" required placeholder="e.g., Tree whitewash paint">
+          </div>
+          <div class="form-field">
+            <label for="newShopRu">Local / Store Product Name (optional)</label>
+            <input id="newShopRu" type="text" placeholder="e.g., Brand or local store name">
+          </div>
+          <div class="form-field">
+            <label for="newShopCat">Category</label>
+            <select id="newShopCat">
+              <option value="treatments">Pest &amp; Disease</option>
+              <option value="tools">Trellis &amp; Tools</option>
+              <option value="soil">Soil, Mulch &amp; Plants</option>
+              <option value="other">Other Supplies</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="newShopWhen">When Needed</label>
+            <select id="newShopWhen">
+              <option value="now">Grab Now</option>
+              <option value="winter">Before March</option>
+              <option value="spring">For Spring</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="newShopQty">Quantity</label>
+            <input id="newShopQty" type="text" placeholder="e.g., 1 bottle, 2 bags">
+          </div>
+          <div class="form-field">
+            <label for="newShopFor">For Plant / Zone</label>
+            <input id="newShopFor" type="text" placeholder="e.g., Orchard Row">
+          </div>
+          <div class="form-field span-2">
+            <label for="newShopNote">Why / Notes (optional)</label>
+            <input id="newShopNote" type="text" placeholder="Product details, dose, or safety reminders...">
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn btn-outline btn-sm" id="cancelShopForm">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm" id="saveShopBtn">Save to SQLite</button>
+        </div>
+      </form>
+
+      <div class="filter-bar filter-bar-stacked">
+        <div class="filter-row">
+          <span class="filter-row-label">Category</span>
+          <div class="pills" id="shopFilters"></div>
+        </div>
+        <div class="filter-row">
+          <span class="filter-row-label">When</span>
+          <div class="pills" id="shopWhenFilters"></div>
+        </div>
+      </div>
+
+      <div id="shopContainer"></div>
+    </div>
+  </main>
+
+  <div id="appFooter"></div>
+  <script src="static/app.js"></script>
+</body>
+</html>
