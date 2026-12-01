@@ -253,22 +253,6 @@ code {
   border-color: var(--rail);
 }
 .rail-spacer { flex: 1; }
-.rail-db-status {
-  position: relative;
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.db-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--ok);
-  box-shadow: 0 0 0 3px var(--ok-bg);
-}
 
 /* Rail hover tooltips */
 .app-rail [data-tooltip]::after {

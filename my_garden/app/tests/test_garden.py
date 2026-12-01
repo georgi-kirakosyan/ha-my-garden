@@ -619,6 +619,52 @@ class IngressAndSanitizationTests(unittest.TestCase):
         self.assertIn("#16a34a", styles_css)
         self.assertNotIn("Iowan Old Style", styles_css)
 
+    def test_frontend_hides_technical_storage_details(self) -> None:
+        frontend_files = (
+            "index.html",
+            "tasks.html",
+            "shopping.html",
+            "guides.html",
+            "catalog.html",
+            "static/app.js",
+        )
+        forbidden = (
+            "sqlite",
+            "garden.db",
+            "server.py",
+            "start.command",
+            "127.0.0.1",
+            "rail-db-status",
+            "full-res",
+            "via mcp",
+            "mcp tool",
+            "mcp assistant",
+            "rest api",
+            "update_garden_profile",
+            "upsert_guide",
+            "upload_guide_image",
+            "add_zone",
+            "add_plant",
+        )
+        violations: list[str] = []
+        for rel in frontend_files:
+            content = (APP_DIR / rel).read_text(encoding="utf-8")
+            for idx, line in enumerate(content.splitlines(), start=1):
+                low = line.lower()
+                for term in forbidden:
+                    if term in low:
+                        violations.append(f"{rel}:{idx}: found {term!r} in {line.strip()}")
+
+        self.assertEqual(
+            violations,
+            [],
+            "Found technical details exposed in frontend UI:\n" + "\n".join(violations),
+        )
+
+        styles_css = (APP_DIR / "static" / "styles.css").read_text(encoding="utf-8")
+        self.assertNotIn(".rail-db-status", styles_css)
+        self.assertNotIn(".db-dot", styles_css)
+
     def test_no_personal_seed_strings_in_addon_package(self) -> None:
         this_file = Path(__file__).resolve()
         forbidden = re.compile(r"jrvezh|armenia|yerevan|kotayk|джрвеж|ջրվեժ", re.IGNORECASE)

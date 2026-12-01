@@ -218,9 +218,6 @@
             </a>
           </div>
           <div class="rail-spacer"></div>
-          <div class="rail-db-status" data-tooltip="SQLite · garden.db" aria-label="Connected to local SQLite database">
-            <span class="db-dot"></span>
-          </div>
           <button type="button" class="rail-link rail-theme-btn" id="themeToggleBtn" data-theme-toggle="1" data-tooltip="Theme" aria-label="Toggle theme"></button>
         </aside>
 
@@ -263,7 +260,7 @@
       footEl.innerHTML = `
         <footer class="app-meta-bar">
           <div class="container footer-inner">
-            <div><code>garden.db</code> (SQLite) &middot; Photos in <code>photos/</code> &amp; <code>assets/</code> &middot; Reference photos via iNaturalist</div>
+            <div>My Garden &middot; Reference photos via iNaturalist</div>
           </div>
         </footer>
         <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Photo preview">
@@ -288,7 +285,7 @@
       const banner = document.getElementById('serverBanner');
       if (banner) {
         banner.classList.add('visible');
-        banner.innerHTML = `To load and save data in local SQLite (<code>garden.db</code>), launch the local server with <code>python3 server.py</code> (or double-click <code>start.command</code>) and open <code>http://127.0.0.1:8080</code>.`;
+        banner.textContent = 'My Garden cannot load from a local file directly. Please open it through the app.';
       }
     }
   }
@@ -300,7 +297,7 @@
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new Error(data.error || `Request failed (${res.status})`);
+      throw new Error(data.error || 'Something went wrong. Please try again.');
     }
     return data;
   }
@@ -333,7 +330,7 @@
       const banner = document.getElementById('serverBanner');
       if (banner && !banner.classList.contains('visible')) {
         banner.classList.add('visible');
-        banner.innerHTML = `Could not connect to the local SQLite server. Run <code>python3 server.py</code> (or check container logs) to connect to <code>garden.db</code>.`;
+        banner.textContent = 'Unable to load your garden data right now. Please check that the app is running and refresh the page.';
       }
       return null;
     }
@@ -352,7 +349,7 @@
 
     const locEl = document.getElementById('heroLocation');
     if (locEl) {
-      locEl.textContent = profile.location || 'Local SQLite · Home Assistant Ready';
+      locEl.textContent = profile.location || 'Seasonal Care Hub';
     }
     const titleEl = document.getElementById('heroTitle');
     if (titleEl) {
@@ -375,7 +372,7 @@
     const guidesSub = document.getElementById('statGuidesSub');
     if (guidesSub) {
       guidesSub.textContent = counts.total_guides === 0
-        ? 'Add care & pruning guides via MCP'
+        ? 'No care guides yet'
         : 'Pruning, pest & care guides';
     }
     document.getElementById('statPlantsValue').textContent = `${counts.total_plants} plants`;
@@ -404,7 +401,7 @@
             method: 'PATCH',
             body: JSON.stringify({ done: true }),
           });
-          showToast('Saved to garden.db');
+          showToast('Task completed');
           const fresh = await refreshNavCounts();
           if (fresh) renderOverview(fresh);
         };
@@ -414,7 +411,7 @@
     // Grab Next shopping preview
     const shopList = document.getElementById('dashShopping');
     if (!grab_now_shopping.length) {
-      shopList.innerHTML = `<li class="dash-row"><div class="dash-row-main"><div class="dash-row-title">Shopping list is completely checked off!</div><div class="dash-row-meta">Add new supplies anytime on the Things To Buy page or via MCP.</div></div></li>`;
+      shopList.innerHTML = `<li class="dash-row"><div class="dash-row-main"><div class="dash-row-title">Shopping list is completely checked off!</div><div class="dash-row-meta">Add new supplies anytime on the Things To Buy page.</div></div></li>`;
     } else {
       shopList.innerHTML = grab_now_shopping.map(item => `
         <li class="dash-row">
@@ -435,7 +432,7 @@
             method: 'PATCH',
             body: JSON.stringify({ bought: true }),
           });
-          showToast('Marked bought in garden.db');
+          showToast('Marked as bought');
           const fresh = await refreshNavCounts();
           if (fresh) renderOverview(fresh);
         };
@@ -445,7 +442,7 @@
     // Zones overview grid
     const zonesEl = document.getElementById('dashZones');
     if (!zones.length) {
-      zonesEl.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><h3>No garden zones yet</h3><p>Add zones using the MCP tool <code>add_zone</code> or the <code>/api/zones</code> endpoint.</p></div>`;
+      zonesEl.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><h3>No garden zones yet</h3><p>Zones will appear here once added to your garden.</p></div>`;
     } else {
       zonesEl.innerHTML = zones.map(z => `
         <a class="zone-tile" href="catalog.html?zone=${encodeURIComponent(z.id)}">
@@ -464,13 +461,13 @@
     const climateParts = [profile.climate, profile.frost_window].filter(Boolean);
     const climateHtml = climateParts.length
       ? climateParts.map(p => esc(p)).join('<br><br>')
-      : '<span class="muted">Not configured yet — set via MCP (<code>update_garden_profile</code>) or API.</span>';
+      : '<span class="muted">Not set yet — add your location, climate, and frost window.</span>';
     const soilHtml = profile.soil_notes
       ? esc(profile.soil_notes)
-      : '<span class="muted">Not configured yet — add soil, pH, and irrigation notes via MCP.</span>';
+      : '<span class="muted">Not set yet — add your soil, pH, and irrigation notes.</span>';
     const safetyHtml = profile.safety_notes
       ? esc(profile.safety_notes)
-      : '<span class="muted">Not configured yet — add kid, pet, or treatment safety notes via MCP.</span>';
+      : '<span class="muted">Not set yet — add kid, pet, or treatment safety notes.</span>';
 
     document.getElementById('dashProfile').innerHTML = `
       <div class="profile-box">
@@ -584,11 +581,11 @@
 
       if (editId) {
         await api(`api/tasks/${editId}`, { method: 'PATCH', body: JSON.stringify(payload) });
-        showToast('Task updated in garden.db');
+        showToast('Task updated');
       } else {
         await api('api/tasks', { method: 'POST', body: JSON.stringify(payload) });
         if (activeFilter === 'done') activeFilter = 'all';
-        showToast('Task saved to garden.db');
+        showToast('Task saved');
       }
       resetTaskForm();
       await load();
@@ -613,7 +610,7 @@
       careForm.reset();
       document.getElementById('careDate').value = todayIso();
       careForm.classList.remove('open');
-      showToast('Care log entry saved to garden.db');
+      showToast('Care log entry saved');
       await load();
     };
 
@@ -774,7 +771,7 @@
         });
         container.querySelectorAll('[data-del-task]').forEach(btn => {
           btn.onclick = async () => {
-            if (!confirm('Delete this task from garden.db?')) return;
+            if (!confirm('Delete this task?')) return;
             await api(`api/tasks/${btn.dataset.delTask}`, { method: 'DELETE' });
             showToast('Task deleted');
             await load();
@@ -801,7 +798,7 @@
       const logEl = document.getElementById('careLogContainer');
       const entries = tasksData.care_log;
       if (!entries.length) {
-        logEl.innerHTML = `<div class="empty-state"><h3>No care history logged yet</h3><p>When you finish spraying, pruning, or fertilizing, click <strong>+ Log Care Entry</strong> to keep a permanent record of dates and doses in SQLite.</p></div>`;
+        logEl.innerHTML = `<div class="empty-state"><h3>No care history logged yet</h3><p>When you finish spraying, pruning, or fertilizing, click <strong>+ Log Care Entry</strong> to keep a permanent record of dates and doses.</p></div>`;
       } else {
         logEl.innerHTML = `
           <div class="care-log-table-wrap">
@@ -911,13 +908,13 @@
 
       if (editId) {
         await api(`api/shopping/${editId}`, { method: 'PATCH', body: JSON.stringify(payload) });
-        showToast('Item updated in garden.db');
+        showToast('Item updated');
       } else {
         await api('api/shopping', { method: 'POST', body: JSON.stringify(payload) });
         if (activeFilter === 'bought') activeFilter = 'all';
         if (activeFilter !== 'all' && activeFilter !== payload.category) activeFilter = 'all';
         if (activeWhen !== 'all' && activeWhen !== payload.when_needed) activeWhen = 'all';
-        showToast('Item saved to garden.db');
+        showToast('Item saved');
       }
       resetForm();
       await load();
@@ -1144,7 +1141,7 @@
       });
       container.querySelectorAll('[data-del-shop]').forEach(btn => {
         btn.onclick = async () => {
-          if (!confirm('Delete this item from garden.db?')) return;
+          if (!confirm('Delete this item?')) return;
           await api(`api/shopping/${btn.dataset.delShop}`, { method: 'DELETE' });
           showToast('Item deleted');
           await load();
@@ -1186,7 +1183,7 @@
       container.innerHTML = `
         <div class="empty-state">
           <h3>No care or pruning guides yet</h3>
-          <p>Create visual pruning guides, pest alerts, or care notes via MCP (<code>upsert_guide</code> &amp; <code>upload_guide_image</code>) or the REST API.</p>
+          <p>Your pruning diagrams, pest alerts, and seasonal care guides will appear here once added.</p>
           <a class="btn btn-outline btn-sm" href="catalog.html">Browse Plant Catalog</a>
         </div>
       `;
@@ -1336,7 +1333,7 @@
             </div>
             <div class="pg-visual-foot">
               <span>${esc(c.photo_label || '')}</span>
-              ${fullSrc ? `<a href="${esc(fullSrc)}" target="_blank">Full-res photo &nearr;</a>` : ''}
+              ${fullSrc ? `<a href="${esc(fullSrc)}" target="_blank">Original photo &nearr;</a>` : ''}
             </div>
           </div>` : ''}
           <div class="aphid-body" ${thumbSrc ? '' : 'style="grid-column:1/-1;"'}>
@@ -1592,7 +1589,7 @@
           }
           render();
           refreshNavCounts();
-          showToast(`${created.name} added to garden.db`);
+          showToast(`${created.name} added to catalog`);
           const cardEl = document.getElementById(`plant-${created.id}`);
           if (cardEl) {
             cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1705,7 +1702,7 @@
                <div class="local-photo-cap" data-local-cap="1"></div>
                <div class="local-photo-actions">
                  <span data-cover-slot="1"></span>
-                 <a class="strip-btn" data-local-full-link="1" href="${esc(relUrl(activePhoto.full_path || activePhoto.thumb_path))}" target="_blank">Full-res &nearr;</a>
+                 <a class="strip-btn" data-local-full-link="1" href="${esc(relUrl(activePhoto.full_path || activePhoto.thumb_path))}" target="_blank">Full size &nearr;</a>
                  ${activePhoto.id !== null ? '<button type="button" class="strip-btn danger" data-del-photo="1">Delete</button>' : ''}
                  <button type="button" class="strip-btn primary" data-toggle-add-photo="1">+ Add Photo</button>
                </div>
@@ -1742,7 +1739,7 @@
              <span class="pane-label ref">Reference Photo</span>
              <div class="no-photo">
                <strong>No reference photo</strong>
-               <span>Add a reference image URL in <em>Edit note / status</em> below.</span>
+               <span>Add a reference photo link in <em>Edit note / status</em> below.</span>
              </div>
              <div class="thumb-strip"></div>
              <div class="ref-meta-bar" data-ref-attr="1">No reference attribution</div>
@@ -1824,15 +1821,15 @@
                 <button type="button" class="btn btn-danger-outline btn-xs" data-delete-plant="1">Delete plant</button>
                 <div class="inline-editor-actions-right">
                   <button type="button" class="btn btn-outline btn-xs" data-cancel-edit="1">Cancel</button>
-                  <button type="submit" class="btn btn-primary btn-xs">Save to SQLite</button>
+                  <button type="submit" class="btn btn-primary btn-xs">Save Changes</button>
                 </div>
               </div>
             </form>
             <form class="inline-ref-form">
-              <div class="inline-ref-title">Add Reference Photo URL</div>
+              <div class="inline-ref-title">Add Reference Photo Link</div>
               <div class="form-grid">
                 <div class="form-field">
-                  <label>Image URL</label>
+                  <label>Image Link</label>
                   <input type="url" name="refUrl" required placeholder="https://...">
                 </div>
                 <div class="form-field">
@@ -1918,7 +1915,7 @@
               const res = await api(`api/plants/${encodeURIComponent(p.id)}/photos/${ph.id}`, {
                 method: 'DELETE',
               });
-              showToast('Photo deleted from garden.db');
+              showToast('Photo deleted');
               updatePlantCard(res.plant);
             } catch (err) {
               delPhotoBtn.disabled = false;
@@ -2053,7 +2050,7 @@
             method: 'PATCH',
             body: JSON.stringify({ status, notes }),
           });
-          showToast(`${p.name} updated in garden.db`);
+          showToast(`${p.name} updated`);
           const selectedPhotoId = photos[activeIdx] ? photos[activeIdx].id : null;
           updatePlantCard(res.plant, selectedPhotoId);
         } catch (err) {
@@ -2064,7 +2061,7 @@
       };
 
       deletePlantBtn.onclick = async () => {
-        if (!confirm(`Delete "${p.name}" and all its photos from garden.db?`)) return;
+        if (!confirm(`Delete "${p.name}" and all its photos?`)) return;
         deletePlantBtn.disabled = true;
         try {
           await api(`api/plants/${encodeURIComponent(p.id)}`, { method: 'DELETE' });
@@ -2180,7 +2177,7 @@
         container.innerHTML = `
           <div class="empty-state">
             <h3>Your plant catalog is empty</h3>
-            <p>Click <strong>+ Add Plant</strong> above or use your MCP assistant (<code>add_plant</code>) to start cataloging your garden.</p>
+            <p>Click <strong>+ Add Plant</strong> above to start cataloging your garden.</p>
           </div>
         `;
         return;

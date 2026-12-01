@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3
+
+- Removed technical storage, database, server, and API jargon from the web UI:
+  - Replaced `Save to SQLite`, `Loading from SQLite...`, `garden.db` toasts/confirmations, CLI/container error banners, and MCP/REST API helper text with plain user-facing copy.
+  - Simplified `URL` and `Full-res` labels/links to `Link`, `Original photo`, and `Full size`, cleaned up the footer bar, and removed the static rail database status indicator.
+
 ## 0.1.2
 
 - Redesigned the web UI in a native Frigate-in-Home-Assistant layout with a Garden Green accent (`#22c55e` dark / `#16a34a` light):
