@@ -38,6 +38,13 @@
       .replace(/"/g, '&quot;');
   }
 
+  function escGuideStep(str) {
+    return esc(str).replace(
+      /&lt;(\/?)(strong|em|code|br\s*\/?)&gt;/gi,
+      (_, slash, tag) => `<${slash}${tag.toLowerCase().replace(/\s+/g, '')}>`
+    );
+  }
+
   const PAGE_LOAD_TS = Date.now();
 
   function relUrl(u) {
@@ -1176,7 +1183,7 @@
             timingEl.style.display = 'none';
           }
           art.querySelector('.pg-summary').textContent = t.summary || '';
-          art.querySelector('.pg-steps').innerHTML = (t.steps || []).map(s => `<li>${esc(s)}</li>`).join('');
+          art.querySelector('.pg-steps').innerHTML = (t.steps || []).map(s => `<li>${escGuideStep(s)}</li>`).join('');
 
           const footEl = art.querySelector('.pg-steps-foot');
           const catLink = art.querySelector('.pg-catalog-link');
@@ -1272,7 +1279,7 @@
                 </div>
                 <div class="pg-steps-card">
                   ${c.summary ? `<p class="pg-summary">${esc(c.summary)}</p>` : ''}
-                  ${steps.length ? `<ol class="pg-steps">${steps.map(s => typeof s === 'string' ? `<li>${esc(s)}</li>` : `<li><strong>${esc(s.heading || '')}</strong> ${esc(s.body || '')}</li>`).join('')}</ol>` : ''}
+                  ${steps.length ? `<ol class="pg-steps">${steps.map(s => typeof s === 'string' ? `<li>${escGuideStep(s)}</li>` : `<li><strong>${esc(s.heading || '')}</strong> ${escGuideStep(s.body || '')}</li>`).join('')}</ol>` : ''}
                   ${g.plant_id ? `<div class="pg-steps-foot"><a class="inline-action" href="catalog.html#plant-${encodeURIComponent(g.plant_id)}">View plant in catalog &rarr;</a></div>` : ''}
                 </div>
               </div>

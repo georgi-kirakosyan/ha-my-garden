@@ -25,7 +25,7 @@ SUPPORTED_PROTOCOL_VERSIONS = ("2025-03-26", "2024-11-05")
 
 SERVER_INFO = {
     "name": "my-garden-mcp",
-    "version": "0.1.0",
+    "version": "0.1.1",
 }
 
 SERVER_INSTRUCTIONS = (
@@ -172,6 +172,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "description": "Identification confidence status.",
             },
             "photo_label": {"type": "string", "description": "Short label for the primary photo."},
+            "sort_order": {"type": "integer", "description": "Optional display sort order integer."},
             "notes": {"type": "string", "description": "Identification and care notes."},
             "wiki": {"type": "string", "description": "Wikipedia or reference article URL."},
             "ref_url": {"type": "string", "description": "Optional reference photo URL (http/https)."},
@@ -192,7 +193,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     ),
     _tool_def(
         "update_plant",
-        "Update metadata, identification status, zone, or notes on an existing plant.",
+        "Update metadata, identification status, zone, sort_order, or notes on an existing plant.",
         {
             "plant_id": {"type": "string", "description": "Existing plant ID."},
             "name": {"type": "string"},
@@ -201,6 +202,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "zone_id": {"type": "string"},
             "zone_label": {"type": "string"},
             "order_label": {"type": "string"},
+            "sort_order": {"type": "integer"},
             "status": {"type": "string", "enum": _PLANT_STATUS_LIST},
             "photo_label": {"type": "string"},
             "notes": {"type": "string"},
@@ -290,6 +292,23 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         },
         required=["plant_id", "photo_id"],
     ),
+    _tool_def(
+        "get_photo_image",
+        "Retrieve an uploaded plant photo or guide image as an MCP image content block for visual inspection.",
+        {
+            "path": {
+                "type": "string",
+                "description": "Relative media path (photos/..., assets/thumbs/..., or assets/guides/...).",
+            },
+            "plant_id": {"type": "string", "description": "Plant ID (used when path is omitted)."},
+            "photo_id": {"type": "integer", "description": "Optional photo ID from plant.photos (defaults to cover photo)."},
+            "variant": {
+                "type": "string",
+                "enum": ["thumb", "full"],
+                "description": "Image size when resolving by plant_id/photo_id (default: thumb).",
+            },
+        },
+    ),
     # --- Guides & Guide Images (5) ---
     _tool_def(
         "list_guides",
@@ -377,6 +396,9 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "ru": {"type": "string", "description": "Optional alternate/local language title."},
             "notes": {"type": "string", "description": "Detailed care and child/pet safety notes."},
             "weather_window": {"type": "string", "description": "Required weather/temperature window."},
+            "thumb": {"type": "string", "description": "Optional relative thumbnail path (e.g. from assets/thumbs/ or assets/guides/)."},
+            "full_photo": {"type": "string", "description": "Optional relative full-res image path."},
+            "thumb_cap": {"type": "string", "description": "Optional caption for the task photo."},
             "guide_link": {"type": "string", "description": "Relative guide link (e.g. 'guides.html#guide-my-guide')."},
             "guide_label": {"type": "string", "description": "Label for guide link."},
         },
@@ -384,7 +406,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     ),
     _tool_def(
         "update_task",
-        "Edit fields on an existing garden task (title, phase, zone, plant, notes, weather_window, guide_link, or done).",
+        "Edit fields on an existing garden task (title, phase, zone, plant, notes, weather_window, photos, guide_link, or done).",
         {
             "task_id": {"type": "integer", "description": "Task ID."},
             "title": {"type": "string"},
@@ -395,6 +417,9 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "ru": {"type": "string"},
             "notes": {"type": "string"},
             "weather_window": {"type": "string"},
+            "thumb": {"type": "string"},
+            "full_photo": {"type": "string"},
+            "thumb_cap": {"type": "string"},
             "guide_link": {"type": "string"},
             "guide_label": {"type": "string"},
             "done": {"type": "boolean"},
@@ -518,6 +543,21 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         required=["action"],
     ),
     _tool_def(
+        "update_care_log",
+        "Edit an existing care log entry (date, plant, action, product/dose, notes, or linked task).",
+        {
+            "entry_id": {"type": "integer", "description": "Care log entry ID."},
+            "action": {"type": "string"},
+            "plant_id": {"type": "string"},
+            "plant_label": {"type": "string"},
+            "logged_date": {"type": "string", "description": "Date performed in YYYY-MM-DD format."},
+            "product_dose": {"type": "string"},
+            "notes": {"type": "string"},
+            "task_id": {"type": "integer"},
+        },
+        required=["entry_id"],
+    ),
+    _tool_def(
         "delete_care_log",
         "Delete a care log entry by ID.",
         {
@@ -631,6 +671,13 @@ def _optional_bool(value: Any, field_name: str, default: bool | None = None) -> 
     raise ValueError(f"{field_name} must be a boolean")
 
 
+class _RawToolResult:
+    """Wrapper returned by tools that provide custom MCP content blocks (e.g. image)."""
+
+    def __init__(self, payload: dict[str, Any]) -> None:
+        self.payload = payload
+
+
 class MCPServer:
     """Transport-agnostic JSON-RPC 2.0 MCP handler backed by GardenStore."""
 
@@ -655,6 +702,7 @@ class MCPServer:
             "update_plant_photo": self._tool_update_plant_photo,
             "set_plant_cover_photo": self._tool_set_plant_cover_photo,
             "delete_plant_photo": self._tool_delete_plant_photo,
+            "get_photo_image": self._tool_get_photo_image,
             "list_guides": self._tool_list_guides,
             "get_guide": self._tool_get_guide,
             "upsert_guide": self._tool_upsert_guide,
@@ -672,6 +720,7 @@ class MCPServer:
             "delete_shopping_item": self._tool_delete_shopping_item,
             "list_care_log": self._tool_list_care_log,
             "log_care": self._tool_log_care,
+            "update_care_log": self._tool_update_care_log,
             "delete_care_log": self._tool_delete_care_log,
         }
 
@@ -763,6 +812,8 @@ class MCPServer:
 
         try:
             result = handler(args)
+            if isinstance(result, _RawToolResult):
+                return _jsonrpc_result(req_id, result.payload)
             return _jsonrpc_result(req_id, _tool_success(result))
         except ValueError as exc:
             return _jsonrpc_result(req_id, _tool_error(str(exc)))
@@ -872,12 +923,15 @@ class MCPServer:
             "zone_id",
             "zone_label",
             "order_label",
+            "sort_order",
             "status",
             "photo_label",
             "notes",
             "wiki",
         )
         updates = {k: args[k] for k in allowed if k in args and args[k] is not None}
+        if "sort_order" in updates:
+            updates["sort_order"] = _require_int(updates["sort_order"], "sort_order")
         updated = self.store.update_plant(plant_id, updates)
         if updated is None:
             raise ValueError(f"Plant not found: {plant_id}")
@@ -955,6 +1009,32 @@ class MCPServer:
             raise ValueError(f"Photo {photo_id} not found for plant {plant_id}")
         return {"deleted": photo_id, "plant_id": plant_id}
 
+    def _tool_get_photo_image(self, args: dict[str, Any]) -> _RawToolResult:
+        path = args.get("path")
+        plant_id = args.get("plant_id")
+        photo_id = _require_int(args["photo_id"], "photo_id") if args.get("photo_id") is not None else None
+        variant = str(args.get("variant") or "thumb")
+        img = self.store.read_media_image(
+            path=str(path) if path is not None else None,
+            plant_id=str(plant_id) if plant_id is not None else None,
+            photo_id=photo_id,
+            variant=variant,
+        )
+        meta = {
+            "path": img["path"],
+            "mime_type": img["mime_type"],
+            "size_bytes": img["size_bytes"],
+        }
+        return _RawToolResult(
+            {
+                "content": [
+                    {"type": "text", "text": _json_dumps(meta)},
+                    {"type": "image", "data": img["data_base64"], "mimeType": img["mime_type"]},
+                ],
+                "isError": False,
+            }
+        )
+
     def _tool_add_plant_reference(self, args: dict[str, Any]) -> dict[str, Any]:
         plant_id = _require_str(args.get("plant_id"), "plant_id")
         url = _require_str(args.get("url"), "url")
@@ -1031,6 +1111,9 @@ class MCPServer:
             "ru",
             "notes",
             "weather_window",
+            "thumb",
+            "full_photo",
+            "thumb_cap",
             "guide_link",
             "guide_label",
         )
@@ -1111,6 +1194,15 @@ class MCPServer:
             except ValueError as exc:
                 raise ValueError("logged_date must be in YYYY-MM-DD format") from exc
         return self.store.add_care_log(payload)
+
+    def _tool_update_care_log(self, args: dict[str, Any]) -> dict[str, Any]:
+        entry_id = _require_int(args.get("entry_id"), "entry_id")
+        allowed = ("action", "plant_id", "plant_label", "logged_date", "product_dose", "notes", "task_id")
+        updates = {k: args[k] for k in allowed if k in args and args[k] is not None}
+        updated = self.store.update_care_log(entry_id, updates)
+        if updated is None:
+            raise ValueError(f"Care log entry not found: {entry_id}")
+        return updated
 
     def _tool_delete_care_log(self, args: dict[str, Any]) -> dict[str, Any]:
         entry_id = _require_int(args.get("entry_id"), "entry_id")

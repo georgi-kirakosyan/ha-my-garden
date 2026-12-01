@@ -238,6 +238,12 @@ class GardenDatabaseAndStoreTests(unittest.TestCase):
         logs = store.list_care_log(plant_id=pid)["care_log"]
         self.assertEqual(len(logs), 1)
         self.assertEqual(logs[0]["product_dose"], "Compost tea 1:10")
+        updated_log = store.update_care_log(
+            logs[0]["id"],
+            {"product_dose": "Compost tea 1:15", "notes": "Watered evening"},
+        )
+        self.assertEqual(updated_log["product_dose"], "Compost tea 1:15")
+        self.assertEqual(updated_log["notes"], "Watered evening")
         self.assertTrue(store.delete_care_log(logs[0]["id"]))
         self.assertTrue(store.delete_task(task["id"]))
 
@@ -326,6 +332,26 @@ class GardenHttpAndMcpTests(unittest.TestCase):
         status, _, _ = _http_request(f"{self.base_url}/api/zones/herb-spiral", method="DELETE")
         self.assertEqual(status, 200)
 
+        # Care log REST PATCH
+        status, _, body = _http_request(
+            f"{self.base_url}/api/care-log",
+            method="POST",
+            payload={"action": "Watered herbs", "logged_date": "2026-06-10"},
+        )
+        self.assertEqual(status, 201)
+        log_id = json.loads(body)["entry"]["id"]
+        status, _, body = _http_request(
+            f"{self.base_url}/api/care-log/{log_id}",
+            method="PATCH",
+            payload={"product_dose": "Rainwater 2 L", "notes": "Updated via PATCH"},
+        )
+        self.assertEqual(status, 200)
+        patched_log = json.loads(body)["entry"]
+        self.assertEqual(patched_log["product_dose"], "Rainwater 2 L")
+        self.assertEqual(patched_log["notes"], "Updated via PATCH")
+        status, _, _ = _http_request(f"{self.base_url}/api/care-log/{log_id}", method="DELETE")
+        self.assertEqual(status, 200)
+
     def test_mcp_http_auth_tools_and_resources(self) -> None:
         # Unauthorized without Bearer token
         status, _, _ = _http_request(
@@ -356,7 +382,7 @@ class GardenHttpAndMcpTests(unittest.TestCase):
         )
         tools = json.loads(body)["result"]["tools"]
         self.assertEqual(len(tools), len(TOOL_DEFINITIONS))
-        self.assertEqual(len(tools), 36)
+        self.assertEqual(len(tools), 38)
 
         status, _, body = _http_request(
             f"{self.base_url}/mcp",
@@ -404,6 +430,7 @@ class GardenHttpAndMcpTests(unittest.TestCase):
             ("add_shopping_item", {"name": "Organic liquid kelp", "category": "soil", "plant_id": "basil"}),
             ("log_care", {"action": "Watered basil", "plant_id": "basil", "logged_date": "2026-06-02"}),
         ]
+        results_by_tool: dict[str, dict[str, Any]] = {}
         for idx, (tool_name, args) in enumerate(calls, start=10):
             status, _, body = _http_request(
                 f"{self.base_url}/mcp",
@@ -419,6 +446,96 @@ class GardenHttpAndMcpTests(unittest.TestCase):
             self.assertEqual(status, 200, f"Tool {tool_name} failed HTTP")
             res = json.loads(body)["result"]
             self.assertFalse(res["isError"], f"Tool {tool_name} returned error: {res}")
+            results_by_tool[tool_name] = res
+
+        guide_img_path = json.loads(results_by_tool["upload_guide_image"]["content"][0]["text"])["path"]
+        created_task_id = json.loads(results_by_tool["add_task"]["content"][0]["text"])["id"]
+        created_log_id = json.loads(results_by_tool["log_care"]["content"][0]["text"])["id"]
+
+        # Verify 0.1.1 additions via MCP: sort_order, task photo fields, update_care_log, get_photo_image
+        extra_calls = [
+            ("add_plant", {"id": "mint", "name": "Mint", "zone_id": "balcony", "sort_order": 0}),
+            ("update_plant", {"plant_id": "basil", "sort_order": 5}),
+            (
+                "update_task",
+                {
+                    "task_id": created_task_id,
+                    "thumb": guide_img_path,
+                    "full_photo": guide_img_path,
+                    "thumb_cap": "Pinch diagram",
+                },
+            ),
+            (
+                "update_care_log",
+                {
+                    "entry_id": created_log_id,
+                    "product_dose": "Filtered water 500 ml",
+                    "notes": "Morning check",
+                },
+            ),
+        ]
+        for idx, (tool_name, args) in enumerate(extra_calls, start=50):
+            status, _, body = _http_request(
+                f"{self.base_url}/mcp",
+                method="POST",
+                headers=headers,
+                payload={
+                    "jsonrpc": "2.0",
+                    "id": idx,
+                    "method": "tools/call",
+                    "params": {"name": tool_name, "arguments": args},
+                },
+            )
+            self.assertEqual(status, 200)
+            res = json.loads(body)["result"]
+            self.assertFalse(res["isError"], f"Tool {tool_name} returned error: {res}")
+
+        # Verify plant sort_order reordering
+        ordered_ids = [p["id"] for p in self.store.list_catalog(zone_id="balcony")["plants"]]
+        self.assertEqual(ordered_ids, ["mint", "basil"])
+
+        # Verify get_photo_image (by plant_id thumb/full and by path) + traversal rejection
+        for idx, args in enumerate(
+            [
+                {"plant_id": "basil", "variant": "thumb"},
+                {"plant_id": "basil", "variant": "full"},
+                {"path": guide_img_path},
+            ],
+            start=60,
+        ):
+            status, _, body = _http_request(
+                f"{self.base_url}/mcp",
+                method="POST",
+                headers=headers,
+                payload={
+                    "jsonrpc": "2.0",
+                    "id": idx,
+                    "method": "tools/call",
+                    "params": {"name": "get_photo_image", "arguments": args},
+                },
+            )
+            self.assertEqual(status, 200)
+            res = json.loads(body)["result"]
+            self.assertFalse(res["isError"], res)
+            self.assertEqual(len(res["content"]), 2)
+            self.assertEqual(res["content"][1]["type"], "image")
+            self.assertIn(res["content"][1]["mimeType"], ("image/png", "image/jpeg"))
+            decoded = base64.b64decode(res["content"][1]["data"])
+            self.assertGreater(len(decoded), 0)
+
+        status, _, body = _http_request(
+            f"{self.base_url}/mcp",
+            method="POST",
+            headers=headers,
+            payload={
+                "jsonrpc": "2.0",
+                "id": 65,
+                "method": "tools/call",
+                "params": {"name": "get_photo_image", "arguments": {"path": "../garden.db"}},
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(json.loads(body)["result"]["isError"])
 
         for idx, uri in enumerate(
             [

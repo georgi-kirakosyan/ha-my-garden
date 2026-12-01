@@ -23,7 +23,7 @@ Everything in the app can be read, created, updated, and organized through the b
 2. Connect your MCP client to `http://<home-assistant-ip>:8080/mcp` with `Authorization: Bearer <mcp_token>`.
 3. Ask your assistant to configure your garden profile (`update_garden_profile`), customize zones (`add_zone` / `update_zone`), catalog plants with photos (`add_plant` / `add_plant_photo`), publish pruning/pest guides (`upload_guide_image` + `upsert_guide`), and manage tasks, shopping items, and care logs.
 
-See [`my_garden/DOCS.md`](./my_garden/DOCS.md) for the complete list of **36 MCP tools** and **7 MCP resources**.
+See [`my_garden/DOCS.md`](./my_garden/DOCS.md) for the complete list of **38 MCP tools** and **7 MCP resources**.
 
 ## Local Development
 

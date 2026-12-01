@@ -847,7 +847,13 @@ class GardenStore:
 
             requested_id = str(data.get("id") or "").strip() or None
             plant_id = self._unique_plant_slug(conn, name, requested_id=requested_id)
-            next_sort = conn.execute("SELECT COALESCE(MAX(sort_order), 0) + 1 FROM plants").fetchone()[0]
+            raw_sort = data.get("sort_order")
+            if raw_sort is not None:
+                if isinstance(raw_sort, bool) or not isinstance(raw_sort, int):
+                    raise ValueError("sort_order must be an integer")
+                next_sort = raw_sort
+            else:
+                next_sort = conn.execute("SELECT COALESCE(MAX(sort_order), 0) + 1 FROM plants").fetchone()[0]
             if not photo_label and prepared_photo is not None:
                 photo_label = prepared_photo[4] or prepared_photo[3]
 
@@ -932,6 +938,12 @@ class GardenStore:
             for field in ("ru", "sci", "zone_label", "order_label", "photo_label", "notes", "wiki"):
                 if field in data:
                     updates[field] = str(data[field] or "").strip()
+
+            if "sort_order" in data:
+                raw_sort = data["sort_order"]
+                if isinstance(raw_sort, bool) or not isinstance(raw_sort, int):
+                    raise ValueError("sort_order must be an integer")
+                updates["sort_order"] = raw_sort
 
             if updates:
                 updates["updated_at"] = utc_now_iso()
@@ -1273,6 +1285,82 @@ class GardenStore:
             "size_bytes": len(raw_bytes),
         }
 
+    def read_media_image(
+        self,
+        *,
+        path: str | None = None,
+        plant_id: str | None = None,
+        photo_id: int | None = None,
+        variant: str = "thumb",
+    ) -> dict[str, Any]:
+        clean_variant = str(variant or "thumb").strip().lower()
+        if clean_variant not in ("thumb", "full"):
+            raise ValueError("variant must be 'thumb' or 'full'")
+
+        rel_path: str | None = None
+        if path is not None and str(path).strip():
+            raw_path = str(path).strip().replace("\\", "/")
+            if "\x00" in raw_path or ".." in raw_path.split("/"):
+                raise ValueError("Invalid media path: path traversal is not allowed")
+            raw_path = raw_path.lstrip("/")
+            if not raw_path.startswith(("photos/", "assets/thumbs/", "assets/guides/")):
+                raise ValueError("Media path must start with photos/, assets/thumbs/, or assets/guides/")
+            rel_path = raw_path
+        else:
+            pid = str(plant_id or "").strip()
+            if not pid:
+                raise ValueError("Provide either path or plant_id")
+            conn = self._connect()
+            try:
+                if not conn.execute("SELECT 1 FROM plants WHERE id = ?", (pid,)).fetchone():
+                    raise ValueError(f"Plant not found: {pid}")
+                if photo_id is not None:
+                    row = conn.execute(
+                        "SELECT thumb_path, full_path FROM plant_photos WHERE id = ? AND plant_id = ?",
+                        (photo_id, pid),
+                    ).fetchone()
+                    if not row:
+                        raise ValueError(f"Photo {photo_id} not found for plant {pid}")
+                else:
+                    row = conn.execute(
+                        """SELECT thumb_path, full_path FROM plant_photos
+                           WHERE plant_id = ?
+                           ORDER BY is_cover DESC, sort_order ASC, id ASC
+                           LIMIT 1""",
+                        (pid,),
+                    ).fetchone()
+                    if not row:
+                        raise ValueError(f"No photos found for plant {pid}")
+                rel_path = row["full_path"] if clean_variant == "full" else row["thumb_path"]
+            finally:
+                conn.close()
+
+        data_root = self.data_dir.resolve()
+        candidate = (data_root / rel_path).resolve()
+        if not candidate.is_relative_to(data_root):
+            raise ValueError("Invalid media path: escapes data directory")
+        if not candidate.is_file():
+            raise ValueError(f"Media file not found: {rel_path}")
+        if candidate.stat().st_size > MAX_PHOTO_BYTES:
+            raise ValueError("Media file exceeds maximum size of 20 MB")
+
+        raw = candidate.read_bytes()
+        img_fmt = detect_image_format(raw)
+        if img_fmt is None:
+            raise ValueError(f"Unsupported or invalid image file: {rel_path}")
+        mime_map = {
+            "jpg": "image/jpeg",
+            "png": "image/png",
+            "webp": "image/webp",
+            "heic": "image/heic",
+        }
+        return {
+            "path": rel_path,
+            "mime_type": mime_map[img_fmt],
+            "size_bytes": len(raw),
+            "data_base64": base64.b64encode(raw).decode("ascii"),
+        }
+
     def list_tasks(
         self,
         phase: str | None = None,
@@ -1397,6 +1485,10 @@ class GardenStore:
                 if pid and not conn.execute("SELECT 1 FROM plants WHERE id = ?", (pid,)).fetchone():
                     pid = None
                 updates["plant_id"] = pid
+            for opt_field in ("thumb", "full_photo", "thumb_cap"):
+                if opt_field in data:
+                    val = str(data[opt_field] or "").strip() if data[opt_field] is not None else ""
+                    updates[opt_field] = val or None
 
             if updates:
                 cols = ", ".join(f"{k} = ?" for k in updates)
@@ -1507,6 +1599,65 @@ class GardenStore:
                     (logged_date, plant_label, plant_id, action, product_dose, notes, task_id),
                 )
                 row = conn.execute("SELECT * FROM care_log WHERE id = ?", (cur.lastrowid,)).fetchone()
+            return dict(row)
+        finally:
+            conn.close()
+
+    def update_care_log(self, entry_id: int, data: dict[str, Any]) -> dict[str, Any] | None:
+        conn = self._connect()
+        try:
+            existing = conn.execute("SELECT * FROM care_log WHERE id = ?", (entry_id,)).fetchone()
+            if not existing:
+                return None
+
+            updates: dict[str, Any] = {}
+            if "action" in data:
+                action_val = str(data["action"] or "").strip()
+                if not action_val:
+                    raise ValueError("Action description cannot be empty")
+                updates["action"] = action_val
+            if "logged_date" in data:
+                raw_date = str(data["logged_date"] or "").strip()
+                if not raw_date:
+                    raise ValueError("logged_date cannot be empty")
+                updates["logged_date"] = _validate_iso_date(raw_date, "logged_date")
+            for field in ("plant_label", "product_dose", "notes"):
+                if field in data:
+                    val = str(data[field] or "").strip()
+                    if field == "plant_label" and not val:
+                        val = "General Garden"
+                    updates[field] = val
+            if "plant_id" in data:
+                pid = str(data["plant_id"] or "").strip() or None
+                if pid:
+                    prow = conn.execute("SELECT id, name FROM plants WHERE id = ?", (pid,)).fetchone()
+                    if not prow:
+                        pid = None
+                    elif "plant_label" not in updates and existing["plant_label"] == "General Garden":
+                        updates["plant_label"] = prow["name"]
+                updates["plant_id"] = pid
+            if "task_id" in data:
+                raw_tid = data["task_id"]
+                if raw_tid is None:
+                    updates["task_id"] = None
+                else:
+                    if isinstance(raw_tid, bool) or not isinstance(raw_tid, int):
+                        try:
+                            tid = int(raw_tid)
+                        except (TypeError, ValueError) as exc:
+                            raise ValueError("task_id must be an integer") from exc
+                    else:
+                        tid = raw_tid
+                    if not conn.execute("SELECT 1 FROM tasks WHERE id = ?", (tid,)).fetchone():
+                        tid = None
+                    updates["task_id"] = tid
+
+            if updates:
+                cols = ", ".join(f"{k} = ?" for k in updates)
+                vals = list(updates.values()) + [entry_id]
+                with conn:
+                    conn.execute(f"UPDATE care_log SET {cols} WHERE id = ?", vals)
+            row = conn.execute("SELECT * FROM care_log WHERE id = ?", (entry_id,)).fetchone()
             return dict(row)
         finally:
             conn.close()

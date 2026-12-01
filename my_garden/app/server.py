@@ -744,6 +744,19 @@ class GardenHandler(http.server.BaseHTTPRequestHandler):
                 self._send_json({"photo": photo, "plant": plant})
                 return
 
+            if len(parts) == 3 and parts[0] == "api" and parts[1] == "care-log":
+                try:
+                    entry_id = int(parts[2])
+                except ValueError:
+                    self._send_error_json(400, "Invalid care log ID")
+                    return
+                entry = store.update_care_log(entry_id, body)
+                if entry is None:
+                    self._send_error_json(404, "Care log entry not found")
+                    return
+                self._send_json({"entry": entry})
+                return
+
             self._send_error_json(404, f"Unknown endpoint: {parsed.path}")
         except ValueError as exc:
             self._send_error_json(400, str(exc))

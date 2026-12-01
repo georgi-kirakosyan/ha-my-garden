@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1
+
+- Added `get_photo_image` MCP tool returning uploaded plant photos and guide images as multimodal `image` blocks for visual inspection by AI assistants.
+- Added `update_care_log` MCP tool and `PATCH /api/care-log/<id>` endpoint.
+- Exposed `sort_order` on `add_plant` / `update_plant` and `thumb`, `full_photo`, `thumb_cap` on `add_task` / `update_task`.
+- Safely render inline `<strong>`, `<em>`, `<code>`, and `<br>` tags inside Care & Pruning Guide steps.
+
 ## 0.1.0
 
 - Initial Home Assistant App release (`amd64` & `aarch64`) with Ingress UI, `/api/health` watchdog, and persistent `/config` (`addon_config:rw`) SQLite + media storage.

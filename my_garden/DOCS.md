@@ -56,13 +56,13 @@ To migrate an existing `garden.db` and media folders, stop the App, copy `garden
 
 ## MCP Capabilities
 
-- **36 Tools:**
+- **38 Tools:**
   - Profile: `get_garden_summary`, `get_garden_profile`, `update_garden_profile`
   - Zones: `list_zones`, `add_zone`, `update_zone`, `delete_zone`
   - Plants & References: `list_plants`, `get_plant`, `add_plant`, `update_plant`, `delete_plant`, `add_plant_reference`, `delete_plant_reference`
-  - Plant Photos: `add_plant_photo`, `update_plant_photo`, `set_plant_cover_photo`, `delete_plant_photo`
+  - Plant Photos: `add_plant_photo`, `update_plant_photo`, `set_plant_cover_photo`, `delete_plant_photo`, `get_photo_image`
   - Guides: `list_guides`, `get_guide`, `upsert_guide`, `delete_guide`, `upload_guide_image`
   - Tasks: `list_tasks`, `add_task`, `update_task`, `complete_task`, `delete_task`
   - Shopping: `list_shopping`, `add_shopping_item`, `update_shopping_item`, `mark_shopping_bought`, `delete_shopping_item`
-  - Care Log: `list_care_log`, `log_care`, `delete_care_log`
+  - Care Log: `list_care_log`, `log_care`, `update_care_log`, `delete_care_log`
 - **7 Resources:** `garden://summary`, `garden://profile`, `garden://zones`, `garden://plants`, `garden://guides`, `garden://tasks`, `garden://shopping`
