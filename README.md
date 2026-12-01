@@ -2,6 +2,85 @@
 
 A self-hosted Home Assistant App (Add-on) and full-featured **Model Context Protocol (MCP)** server for managing your garden: visual plant catalog, dated seasonal photo galleries, care & pruning guides, seasonal task planner, shopping list, and treatment log—all persisted in a single local SQLite database (`garden.db`).
 
+<p align="center">
+  <img src="./docs/screenshots/overview-dark.png" alt="My Garden Overview dashboard in Dark Mode inside Home Assistant" width="100%">
+</p>
+
+## Highlights
+
+- **Native Frigate-in-HA Layout:** Slim `56px` left icon rail on desktop with hover tooltips, count badges, and a live SQLite indicator—automatically switching to a thumb-friendly bottom navigation bar on phones and the HA Companion App.
+- **Dark / Light / Auto Theme:** Follows your Home Assistant / OS preference automatically or cycles `Auto → Dark → Light` with zero flash on load.
+- **Ingress-First & Self-Contained:** Zero external runtime dependencies (Python 3 stdlib + optional Pillow/HEIC thumbnailing), relative URLs for seamless Home Assistant Ingress, and a single `garden.db` SQLite database.
+- **Full-Coverage MCP Server (38 Tools & 7 Resources):** Let AI assistants catalog plants with photos, publish pruning diagrams, schedule seasonal tasks with weather windows, and log care history via `POST /mcp` or stdio.
+
+---
+
+## Interface Screenshots
+
+### Overview — Dark & Light Themes
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <strong>Dark Mode (Default HA / Frigate Style)</strong><br>
+      <img src="./docs/screenshots/overview-dark.png" alt="Overview dashboard in Dark Mode">
+    </td>
+    <td width="50%" align="center">
+      <strong>Light Mode</strong><br>
+      <img src="./docs/screenshots/overview-light.png" alt="Overview dashboard in Light Mode">
+    </td>
+  </tr>
+</table>
+
+### Seasonal Tasks, Care Log & Shopping List
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <strong>Tasks To Do &amp; Completed Care Log</strong><br>
+      <img src="./docs/screenshots/tasks-dark.png" alt="Tasks To Do and Care History Log">
+    </td>
+    <td width="50%" align="center">
+      <strong>Things To Buy</strong><br>
+      <img src="./docs/screenshots/shopping-dark.png" alt="Categorized Shopping List">
+    </td>
+  </tr>
+</table>
+
+### Plant Catalog & Visual Care Guides
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <strong>Plant Catalog by Zone (Multi-Photo &amp; Comparison)</strong><br>
+      <img src="./docs/screenshots/catalog-dark.png" alt="Plant Catalog with dated local photos and inline controls">
+    </td>
+    <td width="50%" align="center">
+      <strong>Care &amp; Pruning Guides</strong><br>
+      <img src="./docs/screenshots/guides-dark.png" alt="Interactive Care and Pruning Guides with annotated diagrams">
+    </td>
+  </tr>
+</table>
+
+### Mobile & Home Assistant Companion App
+
+<table>
+  <tr>
+    <td width="300" align="center">
+      <img src="./docs/screenshots/mobile-dark.png" width="260" alt="Mobile layout with fixed bottom navigation bar">
+    </td>
+    <td valign="middle">
+      <ul>
+        <li><strong>Fixed Bottom Navigation Bar:</strong> One-tap thumb access to Home, Tasks, Buy, Guides, and Plants with live urgent badges.</li>
+        <li><strong>Compact Contextual Topbar:</strong> Quick jump to Urgent tasks, Catalog, and an inline Dark/Light/Auto toggle right in the header.</li>
+        <li><strong>Touch-Friendly Cards:</strong> Responsive single-column HA Tile cards, task checkboxes, and swipeable photo thumbnail strips.</li>
+      </ul>
+    </td>
+  </tr>
+</table>
+
+---
+
 ## Installing in Home Assistant
 
 1. In Home Assistant, open **Settings → Apps → App Store** (or **Add-ons → Add-on Store**).
@@ -21,7 +100,7 @@ Everything in the app can be read, created, updated, and organized through the b
 
 1. In the Home Assistant App configuration, set **`mcp_token`** to a strong secret and expose port **`8080/tcp`** in the **Network** section.
 2. Connect your MCP client to `http://<home-assistant-ip>:8080/mcp` with `Authorization: Bearer <mcp_token>`.
-3. Ask your assistant to configure your garden profile (`update_garden_profile`), customize zones (`add_zone` / `update_zone`), catalog plants with photos (`add_plant` / `add_plant_photo`), publish pruning/pest guides (`upload_guide_image` + `upsert_guide`), and manage tasks, shopping items, and care logs.
+3. Ask your assistant to configure your garden profile (`update_garden_profile`), customize zones (`add_zone` / `update_zone`), catalog plants with photos (`add_plant` / `add_plant_photo`), inspect uploaded photos (`get_photo_image`), publish pruning/pest guides (`upload_guide_image` + `upsert_guide`), and manage tasks, shopping items, and care logs.
 
 See [`my_garden/DOCS.md`](./my_garden/DOCS.md) for the complete list of **38 MCP tools** and **7 MCP resources**.
 

@@ -2,15 +2,43 @@
 
 A visual plant catalog, seasonal care hub, dated photo archive, and full-featured **Model Context Protocol (MCP)** server backed by a single local SQLite database (`garden.db`).
 
+![My Garden Overview Dashboard](https://raw.githubusercontent.com/georgi-kirakosyan/ha-my-garden/main/docs/screenshots/overview-dark.png)
+
 ## Features
 
-- **Home Assistant Ingress UI** with five dedicated pages:
-  - **Overview:** live stats, urgent task & shopping previews, zone tiles, and garden profile/safety guardrails.
-  - **Tasks To Do & Care Log:** seasonal action plan (`now`, `winter`, `spring`) plus year-over-year completed treatment history.
-  - **Things To Buy:** categorized supplies list (`treatments`, `tools`, `soil`, `other`) with quantities and purchase tracking.
+- **Home Assistant Ingress UI** with a compact Frigate-style left icon rail on desktop, a fixed bottom tab bar on mobile, and **Dark / Light / Auto** theming:
+  - **Overview:** live HA Tile stats, urgent task & shopping previews with instant check-off, zone cards, and garden profile/safety guardrails.
+  - **Tasks To Do & Care Log:** seasonal action plan (`now`, `winter`, `spring`) with weather windows, photo thumbnails, guide links, and year-over-year completed treatment history.
+  - **Things To Buy:** categorized supplies list (`treatments`, `tools`, `soil`, `other`) with timing filters, quantities, clipboard export, and purchase tracking.
   - **Care & Pruning Guides:** tabbed pruning diagrams, pest alerts, and care notes with full-screen lightbox zoom.
-  - **Plant Catalog by Zone:** multi-photo galleries per plant (automatic 820 px thumbnails in `assets/thumbs/` and full-resolution originals in `photos/YYYY-MM-DD/`), web reference photo comparison, search, and inline editing.
-- **Full-Coverage MCP Server (`POST /mcp`):** manage every entity—profile, zones, plants, photos, reference links, guides, guide images, tasks, shopping items, and care logs—directly from AI assistants without touching SQLite manually.
+  - **Plant Catalog by Zone:** multi-photo galleries per plant (automatic 820 px thumbnails in `assets/thumbs/` and full-resolution originals in `photos/YYYY-MM-DD/`), web reference photo comparison, EN/Latin/note search, compact view toggle, and inline editing.
+- **Full-Coverage MCP Server (`POST /mcp`):** manage every entity—profile, zones, plants, photos (including visual inspection via `get_photo_image`), reference links, guides, guide images, tasks, shopping items, and care logs—directly from AI assistants without touching SQLite manually.
+
+### Visual Tour
+
+#### Dark & Light Modes
+
+| Overview (Dark Mode) | Overview (Light Mode) |
+| :---: | :---: |
+| ![Overview Dark](https://raw.githubusercontent.com/georgi-kirakosyan/ha-my-garden/main/docs/screenshots/overview-dark.png) | ![Overview Light](https://raw.githubusercontent.com/georgi-kirakosyan/ha-my-garden/main/docs/screenshots/overview-light.png) |
+
+#### Tasks, Care Log & Shopping
+
+| Tasks To Do & Care Log | Things To Buy |
+| :---: | :---: |
+| ![Tasks Dark](https://raw.githubusercontent.com/georgi-kirakosyan/ha-my-garden/main/docs/screenshots/tasks-dark.png) | ![Shopping Dark](https://raw.githubusercontent.com/georgi-kirakosyan/ha-my-garden/main/docs/screenshots/shopping-dark.png) |
+
+#### Plant Catalog & Pruning Guides
+
+| Plant Catalog by Zone | Care & Pruning Guides |
+| :---: | :---: |
+| ![Catalog Dark](https://raw.githubusercontent.com/georgi-kirakosyan/ha-my-garden/main/docs/screenshots/catalog-dark.png) | ![Guides Dark](https://raw.githubusercontent.com/georgi-kirakosyan/ha-my-garden/main/docs/screenshots/guides-dark.png) |
+
+#### Mobile & Home Assistant Companion App
+
+<img src="https://raw.githubusercontent.com/georgi-kirakosyan/ha-my-garden/main/docs/screenshots/mobile-dark.png" width="260" alt="Mobile layout with bottom navigation bar">
+
+- **Navigation & Appearance:** Click the theme icon at the bottom of the left rail (or in the mobile topbar) to cycle **Auto → Dark → Light**; your preference is saved locally in the browser and syncs with your system/Home Assistant theme in `Auto` mode.
 
 ## Configuration
 
