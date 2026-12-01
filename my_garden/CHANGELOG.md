@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.2
+
+- Redesigned the web UI in a native Frigate-in-Home-Assistant layout with a Garden Green accent (`#22c55e` dark / `#16a34a` light):
+  - Slim 56px left icon rail on desktop with hover tooltips, count badges, and live SQLite indicator, automatically switching to a fixed bottom navigation bar on mobile.
+  - Compact sticky contextual topbars replacing hero and page header banners, plus circular-icon HA Tile cards on Overview.
+  - Full Dark / Light / Auto theme switcher (`localStorage` + `prefers-color-scheme`) with zero-flash initial load script across all pages.
+
 ## 0.1.1
 
 - Added `get_photo_image` MCP tool returning uploaded plant photos and guide images as multimodal `image` blocks for visual inspection by AI assistants.

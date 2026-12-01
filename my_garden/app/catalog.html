@@ -3,7 +3,18 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark light">
   <title>Plant Catalog — My Garden</title>
+  <script>
+    (function () {
+      try {
+        var pref = localStorage.getItem('garden-theme') || 'auto';
+        var dark = pref === 'dark' || (pref !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.themePref = pref;
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="static/styles.css">
 </head>
 <body data-page="catalog">
@@ -11,19 +22,16 @@
   <div id="serverBanner" class="server-banner"></div>
 
   <main>
-    <header class="page-header">
-      <div class="container">
-        <div class="section-head">
-          <div>
-            <div class="section-eyebrow">04 &middot; Botanical Inventory</div>
-            <div class="section-title-row">
-              <h1 class="section-title">Plant Catalog by Zone</h1>
-            </div>
-            <p class="section-desc">Your garden photos side-by-side with full-season reference photos. Click local or reference thumbnails to switch views, click any photo to zoom, add photos, or edit plants right into <code>garden.db</code>.</p>
-          </div>
-          <div class="section-controls">
-            <button type="button" class="btn btn-primary btn-sm" id="togglePlantForm">+ Add Plant</button>
-          </div>
+    <header class="app-topbar">
+      <div class="container topbar-inner">
+        <div class="topbar-left">
+          <h1 class="topbar-title">Plant Catalog</h1>
+          <span class="topbar-chip">Botanical Inventory</span>
+        </div>
+        <div class="topbar-actions">
+          <span class="count-pill num" id="countPill">Loading...</span>
+          <button type="button" class="btn btn-primary btn-sm" id="togglePlantForm">+ Add Plant</button>
+          <button type="button" class="topbar-icon-btn mobile-theme-btn" data-theme-toggle="1" aria-label="Toggle theme"></button>
         </div>
       </div>
     </header>
@@ -111,7 +119,6 @@
             <button type="button" class="search-clear" id="searchClear" aria-label="Clear search">&times;</button>
           </div>
           <div class="catalog-right">
-            <span class="count-pill num" id="countPill">Loading...</span>
             <div class="view-toggle" role="group" aria-label="Catalog layout">
               <button type="button" class="view-btn active" data-view="detailed">Detailed</button>
               <button type="button" class="view-btn" data-view="compact">Compact</button>

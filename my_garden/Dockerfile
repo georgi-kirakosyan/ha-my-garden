@@ -1,6 +1,6 @@
 FROM python:3.12-slim
 
-ARG BUILD_VERSION="0.1.1"
+ARG BUILD_VERSION="0.1.2"
 
 LABEL \
     org.opencontainers.image.title="My Garden" \

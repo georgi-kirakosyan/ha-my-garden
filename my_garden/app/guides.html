@@ -3,7 +3,18 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark light">
   <title>Care &amp; Pruning Guides — My Garden</title>
+  <script>
+    (function () {
+      try {
+        var pref = localStorage.getItem('garden-theme') || 'auto';
+        var dark = pref === 'dark' || (pref !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.themePref = pref;
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="static/styles.css">
 </head>
 <body data-page="guides">
@@ -11,20 +22,16 @@
   <div id="serverBanner" class="server-banner"></div>
 
   <main>
-    <header class="page-header">
-      <div class="container">
-        <div class="section-head">
-          <div>
-            <div class="section-eyebrow">03 &middot; Visual Field Guides</div>
-            <div class="section-title-row">
-              <h1 class="section-title">Care &amp; Pruning Guides</h1>
-            </div>
-            <p class="section-desc">Annotated photos from your garden paired with step-by-step instructions. Click any diagram or close-up to inspect full screen.</p>
-          </div>
-          <div class="section-controls">
-            <a class="btn btn-outline btn-sm" href="tasks.html">Related Tasks &rarr;</a>
-            <a class="btn btn-outline btn-sm" href="shopping.html">Supplies Needed &rarr;</a>
-          </div>
+    <header class="app-topbar">
+      <div class="container topbar-inner">
+        <div class="topbar-left">
+          <h1 class="topbar-title">Care &amp; Pruning Guides</h1>
+          <span class="topbar-chip">Visual Field Guides</span>
+        </div>
+        <div class="topbar-actions">
+          <a class="btn btn-outline btn-sm" href="tasks.html">Tasks &rarr;</a>
+          <a class="btn btn-outline btn-sm" href="shopping.html">Shopping &rarr;</a>
+          <button type="button" class="topbar-icon-btn mobile-theme-btn" data-theme-toggle="1" aria-label="Toggle theme"></button>
         </div>
       </div>
     </header>

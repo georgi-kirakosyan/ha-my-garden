@@ -3,7 +3,18 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark light">
   <title>Things To Buy — My Garden</title>
+  <script>
+    (function () {
+      try {
+        var pref = localStorage.getItem('garden-theme') || 'auto';
+        var dark = pref === 'dark' || (pref !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.themePref = pref;
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="static/styles.css">
 </head>
 <body data-page="shopping">
@@ -11,24 +22,20 @@
   <div id="serverBanner" class="server-banner"></div>
 
   <main>
-    <header class="page-header">
-      <div class="container">
-        <div class="section-head">
-          <div>
-            <div class="section-eyebrow">02 &middot; Supplies &amp; Garden Center List</div>
-            <div class="section-title-row">
-              <h1 class="section-title">Things To Buy</h1>
-            </div>
-            <p class="section-desc">Treatments, trellis hardware, pruning tools, and soil amendments linked to your garden—saved directly in <code>garden.db</code>.</p>
+    <header class="app-topbar">
+      <div class="container topbar-inner">
+        <div class="topbar-left">
+          <h1 class="topbar-title">Things To Buy</h1>
+          <span class="topbar-chip">Supplies &amp; Garden Center List</span>
+        </div>
+        <div class="topbar-actions">
+          <div class="progress-wrap">
+            <span class="num" id="shopProgressText">0 / 0 bought</span>
+            <div class="progress-track"><div class="progress-fill" id="shopProgressBar"></div></div>
           </div>
-          <div class="section-controls">
-            <div class="progress-wrap">
-              <span class="num" id="shopProgressText">0 / 0 bought</span>
-              <div class="progress-track"><div class="progress-fill" id="shopProgressBar"></div></div>
-            </div>
-            <button type="button" class="btn btn-outline btn-sm" id="copyShopBtn">Copy Needed List</button>
-            <button type="button" class="btn btn-primary btn-sm" id="toggleShopForm">+ Add Item</button>
-          </div>
+          <button type="button" class="btn btn-outline btn-sm" id="copyShopBtn">Copy Needed</button>
+          <button type="button" class="btn btn-primary btn-sm" id="toggleShopForm">+ Add Item</button>
+          <button type="button" class="topbar-icon-btn mobile-theme-btn" data-theme-toggle="1" aria-label="Toggle theme"></button>
         </div>
       </div>
     </header>

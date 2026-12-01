@@ -598,6 +598,27 @@ class IngressAndSanitizationTests(unittest.TestCase):
         app_js = (APP_DIR / "static" / "app.js").read_text(encoding="utf-8")
         self.assertIsNone(re.search(r"""api\(['"]/""", app_js), "Root-anchored api('/...') found in app.js")
 
+    def test_ha_frigate_ui_chrome_and_theme_hooks(self) -> None:
+        for html_name in ("index.html", "tasks.html", "shopping.html", "guides.html", "catalog.html"):
+            content = (APP_DIR / html_name).read_text(encoding="utf-8")
+            self.assertIn("garden-theme", content, f"{html_name} missing no-flash theme script")
+            self.assertIn("app-topbar", content, f"{html_name} missing compact app-topbar")
+            self.assertIn("static/styles.css", content, f"{html_name} missing static/styles.css")
+            self.assertIn("data-theme-toggle", content, f"{html_name} missing mobile theme toggle")
+
+        index_html = (APP_DIR / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn('<header class="hero">', index_html)
+
+        app_js = (APP_DIR / "static" / "app.js").read_text(encoding="utf-8")
+        for token in ("app-rail", "mobile-bottom-bar", "garden-theme", "data-theme-toggle"):
+            self.assertIn(token, app_js)
+
+        styles_css = (APP_DIR / "static" / "styles.css").read_text(encoding="utf-8")
+        self.assertIn(':root[data-theme="dark"]', styles_css)
+        self.assertIn("#22c55e", styles_css)
+        self.assertIn("#16a34a", styles_css)
+        self.assertNotIn("Iowan Old Style", styles_css)
+
     def test_no_personal_seed_strings_in_addon_package(self) -> None:
         this_file = Path(__file__).resolve()
         forbidden = re.compile(r"jrvezh|armenia|yerevan|kotayk|джрвеж|ջրվեժ", re.IGNORECASE)

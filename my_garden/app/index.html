@@ -3,7 +3,18 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark light">
   <title>My Garden — Care Hub &amp; Visual Catalog</title>
+  <script>
+    (function () {
+      try {
+        var pref = localStorage.getItem('garden-theme') || 'auto';
+        var dark = pref === 'dark' || (pref !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.themePref = pref;
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="static/styles.css">
 </head>
 <body data-page="overview">
@@ -11,60 +22,67 @@
   <div id="serverBanner" class="server-banner"></div>
 
   <main>
-    <header class="hero">
-      <svg class="hero-art" viewBox="0 0 400 400" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
-        <circle cx="230" cy="190" r="150"/>
-        <circle cx="230" cy="190" r="105" stroke-dasharray="4 6"/>
-        <path d="M110 330 C 165 250, 210 175, 315 75"/>
-        <path d="M180 235 C 145 200, 145 145, 195 120 C 215 160, 210 205, 180 235 Z"/>
-        <path d="M225 182 C 265 185, 305 165, 325 122 C 280 118, 240 142, 225 182 Z"/>
-        <path d="M150 280 C 200 288, 250 265, 275 215 C 225 210, 175 235, 150 280 Z"/>
-      </svg>
-      <div class="container">
-        <div class="hero-inner">
-          <span class="hero-eyebrow" id="heroLocation">Local SQLite &middot; Home Assistant Ready</span>
-          <h1 id="heroTitle">My Garden — Care Hub &amp; Visual Catalog</h1>
-          <p class="hero-sub">
-            Dedicated pages for your seasonal tasks, shopping list, care &amp; pruning guides, and visual plant catalog—persisted in local SQLite (<code>garden.db</code>) and fully controllable via MCP.
-          </p>
-          <div class="hero-actions">
-            <a class="btn btn-cream" href="tasks.html?filter=now">
-              <span class="dot dot-urgent"></span>
-              <span id="heroUrgentLabel">Urgent Tasks</span>
-            </a>
-            <a class="btn btn-ghost-light" href="shopping.html">Open Shopping List</a>
-            <a class="btn btn-ghost-light" href="catalog.html">Browse Plant Catalog</a>
-          </div>
+    <header class="app-topbar">
+      <div class="container topbar-inner">
+        <div class="topbar-left">
+          <h1 class="topbar-title" id="heroTitle">My Garden</h1>
+          <span class="topbar-chip" id="heroLocation">Local SQLite &middot; Home Assistant Ready</span>
+        </div>
+        <div class="topbar-actions">
+          <a class="btn btn-primary btn-sm" href="tasks.html?filter=now">
+            <span class="dot dot-urgent-inline"></span>
+            <span id="heroUrgentLabel">Urgent Tasks</span>
+          </a>
+          <a class="btn btn-outline btn-sm" href="catalog.html">Catalog</a>
+          <button type="button" class="topbar-icon-btn mobile-theme-btn" data-theme-toggle="1" aria-label="Toggle theme"></button>
         </div>
       </div>
     </header>
 
-    <div class="container overview-strip-wrap">
+    <div class="container page-body workspace">
       <div class="overview-grid">
-        <a class="stat-card accent-urgent" href="tasks.html">
-          <div class="stat-top"><span class="stat-label">Tasks To Do</span><span class="stat-arrow">&rarr;</span></div>
-          <div class="stat-value num" id="statTasksValue">&mdash;</div>
-          <div class="stat-sub" id="statTasksSub">Loading from SQLite...</div>
+        <a class="stat-card" href="tasks.html">
+          <span class="tile-icon urgent" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          </span>
+          <div class="tile-body">
+            <div class="stat-top"><span class="stat-label">Tasks To Do</span><span class="stat-arrow">&rarr;</span></div>
+            <div class="stat-value num" id="statTasksValue">&mdash;</div>
+            <div class="stat-sub" id="statTasksSub">Loading from SQLite...</div>
+          </div>
         </a>
-        <a class="stat-card accent-ochre" href="shopping.html">
-          <div class="stat-top"><span class="stat-label">Things To Buy</span><span class="stat-arrow">&rarr;</span></div>
-          <div class="stat-value num" id="statShopValue">&mdash;</div>
-          <div class="stat-sub" id="statShopSub">Loading from SQLite...</div>
+        <a class="stat-card" href="shopping.html">
+          <span class="tile-icon warn" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
+          </span>
+          <div class="tile-body">
+            <div class="stat-top"><span class="stat-label">Things To Buy</span><span class="stat-arrow">&rarr;</span></div>
+            <div class="stat-value num" id="statShopValue">&mdash;</div>
+            <div class="stat-sub" id="statShopSub">Loading from SQLite...</div>
+          </div>
         </a>
         <a class="stat-card" href="guides.html">
-          <div class="stat-top"><span class="stat-label">Care &amp; Pruning Guides</span><span class="stat-arrow">&rarr;</span></div>
-          <div class="stat-value num" id="statGuidesValue">&mdash;</div>
-          <div class="stat-sub" id="statGuidesSub">Pruning, pest &amp; care guides</div>
+          <span class="tile-icon accent" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+          </span>
+          <div class="tile-body">
+            <div class="stat-top"><span class="stat-label">Care Guides</span><span class="stat-arrow">&rarr;</span></div>
+            <div class="stat-value num" id="statGuidesValue">&mdash;</div>
+            <div class="stat-sub" id="statGuidesSub">Pruning, pest &amp; care guides</div>
+          </div>
         </a>
-        <a class="stat-card accent-sage" href="catalog.html">
-          <div class="stat-top"><span class="stat-label">Plant Catalog</span><span class="stat-arrow">&rarr;</span></div>
-          <div class="stat-value num" id="statPlantsValue">&mdash;</div>
-          <div class="stat-sub" id="statPlantsSub">Zones &middot; Multi-photo catalog</div>
+        <a class="stat-card" href="catalog.html">
+          <span class="tile-icon ok" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8Z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2Z"/></svg>
+          </span>
+          <div class="tile-body">
+            <div class="stat-top"><span class="stat-label">Plant Catalog</span><span class="stat-arrow">&rarr;</span></div>
+            <div class="stat-value num" id="statPlantsValue">&mdash;</div>
+            <div class="stat-sub" id="statPlantsSub">Zones &middot; Multi-photo catalog</div>
+          </div>
         </a>
       </div>
-    </div>
 
-    <div class="container" style="padding-bottom: 3.5rem;">
       <div class="dash-grid">
         <section class="dash-panel">
           <div class="dash-panel-head">
@@ -83,7 +101,10 @@
         </section>
       </div>
 
-      <h2 class="sub-heading">Browse Catalog by Garden Zone</h2>
+      <div class="ha-section-header">
+        <h2 class="sub-heading">Garden Zones</h2>
+        <a class="dash-link" href="catalog.html">Browse full catalog &rarr;</a>
+      </div>
       <div class="zones-overview-grid" id="dashZones"></div>
 
       <section class="profile-card">

@@ -3,7 +3,18 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark light">
   <title>Tasks To Do — My Garden</title>
+  <script>
+    (function () {
+      try {
+        var pref = localStorage.getItem('garden-theme') || 'auto';
+        var dark = pref === 'dark' || (pref !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.themePref = pref;
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="static/styles.css">
 </head>
 <body data-page="tasks">
@@ -11,23 +22,19 @@
   <div id="serverBanner" class="server-banner"></div>
 
   <main>
-    <header class="page-header">
-      <div class="container">
-        <div class="section-head">
-          <div>
-            <div class="section-eyebrow">01 &middot; Seasonal Action Plan</div>
-            <div class="section-title-row">
-              <h1 class="section-title">Tasks To Do</h1>
-            </div>
-            <p class="section-desc">Prioritized by season with local weather windows. Every check-off, edit, or new task saves directly to <code>garden.db</code>.</p>
+    <header class="app-topbar">
+      <div class="container topbar-inner">
+        <div class="topbar-left">
+          <h1 class="topbar-title">Tasks To Do</h1>
+          <span class="topbar-chip">Seasonal Action Plan</span>
+        </div>
+        <div class="topbar-actions">
+          <div class="progress-wrap">
+            <span class="num" id="taskProgressText">0 / 0 done</span>
+            <div class="progress-track"><div class="progress-fill" id="taskProgressBar"></div></div>
           </div>
-          <div class="section-controls">
-            <div class="progress-wrap">
-              <span class="num" id="taskProgressText">0 / 0 done</span>
-              <div class="progress-track"><div class="progress-fill" id="taskProgressBar"></div></div>
-            </div>
-            <button type="button" class="btn btn-primary btn-sm" id="toggleTaskForm">+ Add Task</button>
-          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="toggleTaskForm">+ Add Task</button>
+          <button type="button" class="topbar-icon-btn mobile-theme-btn" data-theme-toggle="1" aria-label="Toggle theme"></button>
         </div>
       </div>
     </header>
@@ -80,11 +87,11 @@
 
       <!-- Care History Log -->
       <section class="care-history-section" id="care-log">
-        <div class="section-head" style="margin-bottom: 1.1rem;">
+        <div class="section-head ha-subsection-head">
           <div>
-            <div class="section-eyebrow">Year-Over-Year Care History</div>
             <div class="section-title-row">
-              <h2 class="section-title" style="font-size: 1.45rem;">Completed Care Log</h2>
+              <h2 class="sub-heading" style="margin:0;">Completed Care Log</h2>
+              <span class="topbar-chip">Year-Over-Year History</span>
             </div>
             <p class="section-desc">Log exact dates, affected plants, and products/doses so sprays and feedings are never accidentally doubled.</p>
           </div>

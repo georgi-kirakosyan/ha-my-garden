@@ -88,6 +88,84 @@
     });
   }
 
+  const THEME_KEY = 'garden-theme';
+  const THEME_ORDER = ['auto', 'dark', 'light'];
+
+  const NAV_ICONS = {
+    leaf: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>`,
+    overview: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>`,
+    tasks: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>`,
+    shopping: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>`,
+    guides: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>`,
+    catalog: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8Z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2Z"/></svg>`,
+    sun: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>`,
+    moon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`,
+    auto: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18"/><path d="M12 8l5.2 3M12 12l6.5 3.8M12 16l4 2.4"/></svg>`,
+  };
+
+  function getThemePref() {
+    try {
+      const saved = localStorage.getItem(THEME_KEY);
+      return THEME_ORDER.includes(saved) ? saved : 'auto';
+    } catch (_) {
+      return 'auto';
+    }
+  }
+
+  function resolveTheme(pref) {
+    if (pref === 'dark' || pref === 'light') return pref;
+    const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    return prefersDark ? 'dark' : 'light';
+  }
+
+  function updateThemeButtons(pref, resolved) {
+    const label = pref === 'auto'
+      ? `Theme: Auto (${resolved === 'dark' ? 'Dark' : 'Light'})`
+      : (pref === 'dark' ? 'Theme: Dark' : 'Theme: Light');
+    const icon = pref === 'auto' ? NAV_ICONS.auto : (pref === 'dark' ? NAV_ICONS.moon : NAV_ICONS.sun);
+    document.querySelectorAll('[data-theme-toggle]').forEach(btn => {
+      btn.innerHTML = icon;
+      btn.setAttribute('aria-label', label);
+      btn.setAttribute('title', label);
+      if (btn.hasAttribute('data-tooltip')) {
+        btn.setAttribute('data-tooltip', label);
+      }
+    });
+  }
+
+  function applyTheme(pref, persist = true) {
+    const safePref = THEME_ORDER.includes(pref) ? pref : 'auto';
+    if (persist) {
+      try {
+        localStorage.setItem(THEME_KEY, safePref);
+      } catch (_) {}
+    }
+    const resolved = resolveTheme(safePref);
+    document.documentElement.dataset.themePref = safePref;
+    document.documentElement.dataset.theme = resolved;
+    updateThemeButtons(safePref, resolved);
+    return { pref: safePref, resolved };
+  }
+
+  function cycleTheme() {
+    const cur = getThemePref();
+    const next = THEME_ORDER[(THEME_ORDER.indexOf(cur) + 1) % THEME_ORDER.length];
+    const { resolved } = applyTheme(next, true);
+    const msg = next === 'auto'
+      ? `Theme: Auto (${resolved === 'dark' ? 'Dark' : 'Light'})`
+      : `Theme: ${next === 'dark' ? 'Dark' : 'Light'}`;
+    showToast(msg);
+  }
+
+  if (window.matchMedia) {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onSystemChange = () => {
+      if (getThemePref() === 'auto') applyTheme('auto', false);
+    };
+    if (typeof mq.addEventListener === 'function') mq.addEventListener('change', onSystemChange);
+    else if (typeof mq.addListener === 'function') mq.addListener(onSystemChange);
+  }
+
   function checkSvg() {
     return `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
   }
@@ -115,36 +193,67 @@
     const navEl = document.getElementById('appNav');
     if (navEl) {
       navEl.innerHTML = `
-        <nav class="top-nav" aria-label="Garden pages">
-          <div class="top-nav-inner">
-            <div class="brand-group">
-              <a class="brand" href="./">
-                <span class="brand-mark" aria-hidden="true">
-                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/>
-                    <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>
-                  </svg>
-                </span>
-                <span class="brand-text">My Garden</span>
-              </a>
-              <span class="db-pill" title="Connected to local SQLite database">
-                <span class="db-dot"></span>SQLite &middot; garden.db
-              </span>
-            </div>
-            <div class="nav-links">
-              <a class="nav-link ${PAGE === 'overview' ? 'active' : ''}" href="./">Overview</a>
-              <a class="nav-link ${PAGE === 'tasks' ? 'active' : ''}" href="tasks.html">
-                Tasks To Do <span class="nav-pill-count urgent num" id="navTaskCount">&ndash;</span>
-              </a>
-              <a class="nav-link ${PAGE === 'shopping' ? 'active' : ''}" href="shopping.html">
-                Things To Buy <span class="nav-pill-count num" id="navShopCount">&ndash;</span>
-              </a>
-              <a class="nav-link ${PAGE === 'guides' ? 'active' : ''}" href="guides.html">Care Guides</a>
-              <a class="nav-link ${PAGE === 'catalog' ? 'active' : ''}" href="catalog.html">
-                Plant Catalog <span class="nav-pill-count num" id="navPlantCount">&ndash;</span>
-              </a>
-            </div>
+        <aside class="app-rail" aria-label="Garden pages">
+          <a class="rail-brand" href="./" data-tooltip="My Garden" aria-label="My Garden">
+            ${NAV_ICONS.leaf}
+          </a>
+          <div class="rail-nav">
+            <a class="rail-link ${PAGE === 'overview' ? 'active' : ''}" href="./" data-tooltip="Overview" aria-label="Overview">
+              ${NAV_ICONS.overview}
+            </a>
+            <a class="rail-link ${PAGE === 'tasks' ? 'active' : ''}" href="tasks.html" data-tooltip="Tasks To Do" aria-label="Tasks To Do">
+              ${NAV_ICONS.tasks}
+              <span class="rail-badge urgent num" id="navTaskCount">&ndash;</span>
+            </a>
+            <a class="rail-link ${PAGE === 'shopping' ? 'active' : ''}" href="shopping.html" data-tooltip="Things To Buy" aria-label="Things To Buy">
+              ${NAV_ICONS.shopping}
+              <span class="rail-badge num" id="navShopCount">&ndash;</span>
+            </a>
+            <a class="rail-link ${PAGE === 'guides' ? 'active' : ''}" href="guides.html" data-tooltip="Care Guides" aria-label="Care Guides">
+              ${NAV_ICONS.guides}
+            </a>
+            <a class="rail-link ${PAGE === 'catalog' ? 'active' : ''}" href="catalog.html" data-tooltip="Plant Catalog" aria-label="Plant Catalog">
+              ${NAV_ICONS.catalog}
+              <span class="rail-badge num" id="navPlantCount">&ndash;</span>
+            </a>
           </div>
+          <div class="rail-spacer"></div>
+          <div class="rail-db-status" data-tooltip="SQLite · garden.db" aria-label="Connected to local SQLite database">
+            <span class="db-dot"></span>
+          </div>
+          <button type="button" class="rail-link rail-theme-btn" id="themeToggleBtn" data-theme-toggle="1" data-tooltip="Theme" aria-label="Toggle theme"></button>
+        </aside>
+
+        <nav class="mobile-bottom-bar" aria-label="Mobile garden navigation">
+          <a class="bottom-nav-link ${PAGE === 'overview' ? 'active' : ''}" href="./">
+            <span class="bottom-nav-icon">${NAV_ICONS.overview}</span>
+            <span class="bottom-nav-label">Home</span>
+          </a>
+          <a class="bottom-nav-link ${PAGE === 'tasks' ? 'active' : ''}" href="tasks.html">
+            <span class="bottom-nav-icon">
+              ${NAV_ICONS.tasks}
+              <span class="rail-badge urgent num" id="mobTaskCount">&ndash;</span>
+            </span>
+            <span class="bottom-nav-label">Tasks</span>
+          </a>
+          <a class="bottom-nav-link ${PAGE === 'shopping' ? 'active' : ''}" href="shopping.html">
+            <span class="bottom-nav-icon">
+              ${NAV_ICONS.shopping}
+              <span class="rail-badge num" id="mobShopCount">&ndash;</span>
+            </span>
+            <span class="bottom-nav-label">Buy</span>
+          </a>
+          <a class="bottom-nav-link ${PAGE === 'guides' ? 'active' : ''}" href="guides.html">
+            <span class="bottom-nav-icon">${NAV_ICONS.guides}</span>
+            <span class="bottom-nav-label">Guides</span>
+          </a>
+          <a class="bottom-nav-link ${PAGE === 'catalog' ? 'active' : ''}" href="catalog.html">
+            <span class="bottom-nav-icon">
+              ${NAV_ICONS.catalog}
+              <span class="rail-badge num" id="mobPlantCount">&ndash;</span>
+            </span>
+            <span class="bottom-nav-label">Plants</span>
+          </a>
         </nav>
       `;
     }
@@ -152,12 +261,9 @@
     const footEl = document.getElementById('appFooter');
     if (footEl) {
       footEl.innerHTML = `
-        <footer>
+        <footer class="app-meta-bar">
           <div class="container footer-inner">
-            <div>
-              All plants, guides, tasks, shopping items, and care logs are stored locally in <code>garden.db</code> (SQLite). Local crops loaded from <code>assets/</code> with originals in <code>photos/</code>.
-            </div>
-            <div>Reference photos via iNaturalist Open Data CDN</div>
+            <div><code>garden.db</code> (SQLite) &middot; Photos in <code>photos/</code> &amp; <code>assets/</code> &middot; Reference photos via iNaturalist</div>
           </div>
         </footer>
         <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Photo preview">
@@ -172,6 +278,11 @@
       lb.onclick = (e) => { if (e.target === lb) lb.classList.remove('open'); };
       document.addEventListener('keydown', (e) => { if (e.key === 'Escape') lb.classList.remove('open'); });
     }
+
+    document.querySelectorAll('[data-theme-toggle]').forEach(btn => {
+      btn.onclick = cycleTheme;
+    });
+    applyTheme(getThemePref(), false);
 
     if (window.location.protocol === 'file:') {
       const banner = document.getElementById('serverBanner');
@@ -198,15 +309,24 @@
     try {
       const summary = await api('api/summary');
       const c = summary.counts;
-      const tEl = document.getElementById('navTaskCount');
-      const sEl = document.getElementById('navShopCount');
-      const pEl = document.getElementById('navPlantCount');
-      const brandEl = document.querySelector('.brand-text');
-      if (tEl) tEl.textContent = c.open_tasks;
-      if (sEl) sEl.textContent = c.needed_shopping;
-      if (pEl) pEl.textContent = c.total_plants;
-      if (brandEl && summary.profile && summary.profile.garden_name) {
-        brandEl.textContent = summary.profile.garden_name;
+      ['navTaskCount', 'mobTaskCount'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.textContent = c.open_tasks;
+        el.classList.toggle('urgent', c.urgent_tasks > 0);
+      });
+      ['navShopCount', 'mobShopCount'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = c.needed_shopping;
+      });
+      ['navPlantCount', 'mobPlantCount'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = c.total_plants;
+      });
+      const brandLink = document.querySelector('.rail-brand');
+      if (brandLink && summary.profile && summary.profile.garden_name) {
+        brandLink.setAttribute('data-tooltip', summary.profile.garden_name);
+        brandLink.setAttribute('aria-label', summary.profile.garden_name);
       }
       return summary;
     } catch (err) {
@@ -232,16 +352,14 @@
 
     const locEl = document.getElementById('heroLocation');
     if (locEl) {
-      locEl.textContent = profile.location
-        ? `${profile.location} · Local SQLite`
-        : 'Local SQLite · Home Assistant Ready';
+      locEl.textContent = profile.location || 'Local SQLite · Home Assistant Ready';
     }
     const titleEl = document.getElementById('heroTitle');
     if (titleEl) {
-      titleEl.textContent = `${gardenName} — Care Hub & Visual Catalog`;
+      titleEl.textContent = gardenName;
     }
     document.getElementById('heroUrgentLabel').textContent =
-      counts.urgent_tasks > 0 ? `Urgent Tasks (${counts.urgent_tasks})` : 'Open Tasks To Do';
+      counts.urgent_tasks > 0 ? `Urgent (${counts.urgent_tasks})` : 'All Tasks';
 
     document.getElementById('statTasksValue').textContent =
       counts.open_tasks === 0 ? 'All done!' : `${counts.open_tasks} open`;
