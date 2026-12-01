@@ -4,22 +4,22 @@
   const PAGE = document.body.dataset.page || 'overview';
 
   const PHASE_META = {
-    now: { badge: 'Do Now', title: 'Late Autumn Cleanup (Nov–Dec)' },
-    winter: { badge: 'Late Winter', title: 'Dormant Prep & Pruning (Feb–Mar)' },
-    spring: { badge: 'Spring & Summer', title: 'Active Growth & Training (Apr–Jun)' },
+    now: { badge: 'Do Now', title: 'Urgent & Current Tasks' },
+    winter: { badge: 'Upcoming', title: 'Dormant & Off-Season Prep' },
+    spring: { badge: 'Next Season', title: 'Active Growth & Training' },
   };
 
   const SHOP_CATS = {
-    treatments: { title: 'Pest & Disease Treatments', ru: 'Защита растений' },
-    tools: { title: 'Trellis, Pruning & Tools', ru: 'Шпалера и инструменты' },
-    soil: { title: 'Soil, Mulch & Replacements', ru: 'Почва, мульча и посадки' },
-    other: { title: 'Other Supplies', ru: 'Прочее' },
+    treatments: { title: 'Pest & Disease Treatments' },
+    tools: { title: 'Trellis, Pruning & Tools' },
+    soil: { title: 'Soil, Mulch & Replacements' },
+    other: { title: 'Other Supplies' },
   };
 
   const WHEN_LABELS = {
     now: 'Grab Now',
-    winter: 'Before March',
-    spring: 'For Spring',
+    winter: 'Upcoming Season',
+    spring: 'Active Season',
   };
 
   const VALID_STATUSES = [
@@ -47,8 +47,24 @@
 
   const PAGE_LOAD_TS = Date.now();
 
-  function relUrl(u) {
+  function safeUrl(u) {
     const s = String(u ?? '').trim();
+    if (!s) return '';
+    for (let i = 0; i < s.length; i++) {
+      const code = s.charCodeAt(i);
+      if (code < 32 || code === 127) return '';
+    }
+    if (s.startsWith('//')) return '';
+    const schemeMatch = s.match(/^([a-z][a-z0-9+.-]*):/i);
+    if (schemeMatch && !/^https?$/i.test(schemeMatch[1])) {
+      return '';
+    }
+    return s;
+  }
+
+  function relUrl(u) {
+    const s = safeUrl(u);
+    if (!s) return '';
     const rel = (s.startsWith('/') && !s.startsWith('//')) ? s.slice(1) : s;
     if (rel.startsWith('assets/guides/')) {
       return rel + (rel.includes('?') ? '&' : '?') + 'v=' + PAGE_LOAD_TS;
@@ -57,18 +73,31 @@
   }
 
   function safeHttpUrl(u) {
-    const s = String(u ?? '').trim();
+    const s = safeUrl(u);
     return /^https?:\/\//i.test(s) ? s : '';
   }
 
   function normalizeGuideLink(link) {
-    const s = String(link ?? '').trim();
-    if (!s) return s;
+    const s = safeUrl(link);
+    if (!s) return '';
     if (/^\/guides\.html/i.test(s)) return s.slice(1);
     if (/^\/guides\/?(?=$|[?#])/i.test(s)) {
       return 'guides.html' + s.replace(/^\/guides\/?/i, '');
     }
     return relUrl(s);
+  }
+
+  function bindActivate(el, fn) {
+    if (!el) return;
+    el.setAttribute('role', 'button');
+    el.setAttribute('tabindex', '0');
+    el.onclick = fn;
+    el.onkeydown = (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        fn(e);
+      }
+    };
   }
 
   function todayIso() {
@@ -179,14 +208,31 @@
     showToast._t = setTimeout(() => el.classList.remove('show'), 2500);
   }
 
+  let lastFocusedEl = null;
+
   function openLightbox(src, caption) {
+    const safeSrc = relUrl(src);
+    if (!safeSrc) return;
     const lb = document.getElementById('lightbox');
     const lbImg = document.getElementById('lbImg');
     const lbCap = document.getElementById('lbCap');
+    const lbClose = document.getElementById('lbClose');
     if (!lb) return;
-    lbImg.src = relUrl(src);
+    lastFocusedEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    lbImg.src = safeSrc;
     lbCap.textContent = caption || '';
     lb.classList.add('open');
+    if (lbClose) lbClose.focus();
+  }
+
+  function closeLightbox() {
+    const lb = document.getElementById('lightbox');
+    if (!lb || !lb.classList.contains('open')) return;
+    lb.classList.remove('open');
+    if (lastFocusedEl && lastFocusedEl.isConnected) {
+      lastFocusedEl.focus();
+    }
+    lastFocusedEl = null;
   }
 
   function mountChrome() {
@@ -260,7 +306,7 @@
       footEl.innerHTML = `
         <footer class="app-meta-bar">
           <div class="container footer-inner">
-            <div>My Garden &middot; Reference photos via iNaturalist</div>
+            <div id="footerBrand">My Garden</div>
           </div>
         </footer>
         <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Photo preview">
@@ -271,9 +317,9 @@
         <div class="toast" id="toast" role="status" aria-live="polite"></div>
       `;
       const lb = document.getElementById('lightbox');
-      document.getElementById('lbClose').onclick = () => lb.classList.remove('open');
-      lb.onclick = (e) => { if (e.target === lb) lb.classList.remove('open'); };
-      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') lb.classList.remove('open'); });
+      document.getElementById('lbClose').onclick = closeLightbox;
+      lb.onclick = (e) => { if (e.target === lb) closeLightbox(); };
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLightbox(); });
     }
 
     document.querySelectorAll('[data-theme-toggle]').forEach(btn => {
@@ -302,6 +348,14 @@
     return data;
   }
 
+  function showServerBanner(msg) {
+    const banner = document.getElementById('serverBanner');
+    if (banner && !banner.classList.contains('visible')) {
+      banner.classList.add('visible');
+      banner.textContent = msg || 'Unable to load your garden data right now. Please check that the app is running and refresh the page.';
+    }
+  }
+
   async function refreshNavCounts() {
     try {
       const summary = await api('api/summary');
@@ -320,27 +374,91 @@
         const el = document.getElementById(id);
         if (el) el.textContent = c.total_plants;
       });
+      const gardenName = summary.profile && (summary.profile.garden_name || '').trim();
       const brandLink = document.querySelector('.rail-brand');
-      if (brandLink && summary.profile && summary.profile.garden_name) {
-        brandLink.setAttribute('data-tooltip', summary.profile.garden_name);
-        brandLink.setAttribute('aria-label', summary.profile.garden_name);
+      if (brandLink && gardenName) {
+        brandLink.setAttribute('data-tooltip', gardenName);
+        brandLink.setAttribute('aria-label', gardenName);
+      }
+      const footerBrand = document.getElementById('footerBrand');
+      if (footerBrand && gardenName) {
+        footerBrand.textContent = gardenName;
       }
       return summary;
     } catch (err) {
-      const banner = document.getElementById('serverBanner');
-      if (banner && !banner.classList.contains('visible')) {
-        banner.classList.add('visible');
-        banner.textContent = 'Unable to load your garden data right now. Please check that the app is running and refresh the page.';
-      }
+      showServerBanner();
       return null;
     }
   }
 
   // ==================== PAGE 1: OVERVIEW ====================
   async function initOverview() {
-    const summary = await refreshNavCounts();
-    if (!summary) return;
-    renderOverview(summary);
+    let currentSummary = await refreshNavCounts();
+    if (!currentSummary) return;
+
+    const profForm = document.getElementById('profileForm');
+    const toggleProfBtn = document.getElementById('toggleProfileForm');
+    const cancelProfBtn = document.getElementById('cancelProfileForm');
+
+    function populateProfileForm(profile) {
+      if (!profForm || !profile) return;
+      document.getElementById('profGardenName').value = profile.garden_name || '';
+      document.getElementById('profLocation').value = profile.location || '';
+      document.getElementById('profClimate').value = profile.climate || '';
+      document.getElementById('profFrost').value = profile.frost_window || '';
+      document.getElementById('profSoil').value = profile.soil_notes || '';
+      document.getElementById('profSafety').value = profile.safety_notes || '';
+    }
+
+    if (toggleProfBtn && profForm) {
+      toggleProfBtn.onclick = () => {
+        const willOpen = !profForm.classList.contains('open');
+        if (willOpen && currentSummary) {
+          populateProfileForm(currentSummary.profile);
+        }
+        profForm.classList.toggle('open', willOpen);
+        if (willOpen) {
+          document.getElementById('profGardenName').focus();
+        }
+      };
+    }
+    if (cancelProfBtn && profForm) {
+      cancelProfBtn.onclick = () => profForm.classList.remove('open');
+    }
+    if (profForm) {
+      profForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const saveBtn = document.getElementById('saveProfileBtn');
+        if (saveBtn) saveBtn.disabled = true;
+        try {
+          const updates = {
+            garden_name: document.getElementById('profGardenName').value.trim(),
+            location: document.getElementById('profLocation').value.trim(),
+            climate: document.getElementById('profClimate').value.trim(),
+            frost_window: document.getElementById('profFrost').value.trim(),
+            soil_notes: document.getElementById('profSoil').value.trim(),
+            safety_notes: document.getElementById('profSafety').value.trim(),
+          };
+          await api('api/profile', {
+            method: 'PATCH',
+            body: JSON.stringify(updates),
+          });
+          profForm.classList.remove('open');
+          showToast('Garden profile updated');
+          const fresh = await refreshNavCounts();
+          if (fresh) {
+            currentSummary = fresh;
+            renderOverview(fresh);
+          }
+        } catch (err) {
+          showToast(err.message || 'Could not update profile');
+        } finally {
+          if (saveBtn) saveBtn.disabled = false;
+        }
+      };
+    }
+
+    renderOverview(currentSummary);
   }
 
   function renderOverview(summary) {
@@ -397,13 +515,19 @@
       `).join('');
       tasksList.querySelectorAll('[data-quick-task]').forEach(btn => {
         btn.onclick = async () => {
-          await api(`api/tasks/${btn.dataset.quickTask}`, {
-            method: 'PATCH',
-            body: JSON.stringify({ done: true }),
-          });
-          showToast('Task completed');
-          const fresh = await refreshNavCounts();
-          if (fresh) renderOverview(fresh);
+          btn.disabled = true;
+          try {
+            await api(`api/tasks/${btn.dataset.quickTask}`, {
+              method: 'PATCH',
+              body: JSON.stringify({ done: true }),
+            });
+            showToast('Task completed');
+            const fresh = await refreshNavCounts();
+            if (fresh) renderOverview(fresh);
+          } catch (err) {
+            btn.disabled = false;
+            showToast(err.message || 'Could not update task');
+          }
         };
       });
     }
@@ -428,13 +552,19 @@
       `).join('');
       shopList.querySelectorAll('[data-quick-shop]').forEach(btn => {
         btn.onclick = async () => {
-          await api(`api/shopping/${btn.dataset.quickShop}`, {
-            method: 'PATCH',
-            body: JSON.stringify({ bought: true }),
-          });
-          showToast('Marked as bought');
-          const fresh = await refreshNavCounts();
-          if (fresh) renderOverview(fresh);
+          btn.disabled = true;
+          try {
+            await api(`api/shopping/${btn.dataset.quickShop}`, {
+              method: 'PATCH',
+              body: JSON.stringify({ bought: true }),
+            });
+            showToast('Marked as bought');
+            const fresh = await refreshNavCounts();
+            if (fresh) renderOverview(fresh);
+          } catch (err) {
+            btn.disabled = false;
+            showToast(err.message || 'Could not update item');
+          }
         };
       });
     }
@@ -498,25 +628,46 @@
     document.getElementById('careDate').value = todayIso();
 
     async function load() {
-      tasksData = await api('api/tasks');
-      populatePlantSelect();
-      render();
-      refreshNavCounts();
+      try {
+        tasksData = await api('api/tasks');
+        populatePlantSelect();
+        render();
+        refreshNavCounts();
+      } catch (err) {
+        showServerBanner(err.message);
+      }
     }
 
     function populatePlantSelect() {
       const sel = document.getElementById('newTaskPlant');
-      if (!sel || sel.options.length > 0) return;
-      const opts = [
-        `<option value="general||General Garden">General Garden</option>`,
-        `<optgroup label="Garden Zones">`,
-        ...tasksData.zones.map(z => `<option value="${esc(z.id)}||${esc(z.title)}">${esc(z.title)}</option>`),
-        `</optgroup>`,
-        `<optgroup label="Specific Plants">`,
-        ...tasksData.plants.map(p => `<option value="${esc(p.zone_id)}|${esc(p.id)}|${esc(p.name)}">${esc(p.name)} (${esc(p.zone_label)})</option>`),
-        `</optgroup>`,
-      ];
-      sel.innerHTML = opts.join('');
+      if (!sel) return;
+      const prevVal = sel.value;
+      sel.innerHTML = '';
+      const addOpt = (parent, value, text, zoneId, plantId, plantLabel) => {
+        const opt = document.createElement('option');
+        opt.value = value;
+        opt.textContent = text;
+        opt.dataset.zoneId = zoneId;
+        opt.dataset.plantId = plantId;
+        opt.dataset.plantLabel = plantLabel;
+        parent.appendChild(opt);
+      };
+      addOpt(sel, 'general', 'General Garden', 'general', '', 'General Garden');
+      const zoneGroup = document.createElement('optgroup');
+      zoneGroup.label = 'Garden Zones';
+      tasksData.zones.forEach(z => {
+        addOpt(zoneGroup, `zone:${z.id}`, z.title, z.id, '', z.title);
+      });
+      sel.appendChild(zoneGroup);
+      const plantGroup = document.createElement('optgroup');
+      plantGroup.label = 'Specific Plants';
+      tasksData.plants.forEach(p => {
+        addOpt(plantGroup, `plant:${p.id}`, `${p.name} (${p.zone_label})`, p.zone_id, p.id, p.name);
+      });
+      sel.appendChild(plantGroup);
+      if (prevVal && Array.from(sel.options).some(o => o.value === prevVal)) {
+        sel.value = prevVal;
+      }
     }
 
     function openEditTask(t) {
@@ -529,16 +680,37 @@
       document.getElementById('newTaskNotes').value = t.notes || '';
 
       const sel = document.getElementById('newTaskPlant');
-      const matchVal = `${t.zone_id || 'general'}|${t.plant_id || ''}|${t.plant_label || ''}`;
+      sel.querySelectorAll('[data-temp-custom]').forEach(o => o.remove());
       let matched = false;
-      for (const opt of sel.options) {
-        if (opt.value === matchVal || (t.plant_id && opt.value.includes(`|${t.plant_id}|`))) {
-          sel.value = opt.value;
+      if (t.plant_id) {
+        const byPlant = Array.from(sel.options).find(o => o.dataset.plantId === t.plant_id);
+        if (byPlant) {
+          sel.value = byPlant.value;
           matched = true;
-          break;
         }
       }
-      if (!matched) sel.selectedIndex = 0;
+      if (!matched) {
+        const byZoneLabel = Array.from(sel.options).find(
+          o => !o.dataset.plantId
+            && o.dataset.zoneId === (t.zone_id || 'general')
+            && o.dataset.plantLabel === (t.plant_label || 'General Garden')
+        );
+        if (byZoneLabel) {
+          sel.value = byZoneLabel.value;
+          matched = true;
+        }
+      }
+      if (!matched) {
+        const customOpt = document.createElement('option');
+        customOpt.value = 'custom';
+        customOpt.dataset.tempCustom = '1';
+        customOpt.dataset.zoneId = t.zone_id || 'general';
+        customOpt.dataset.plantId = t.plant_id || '';
+        customOpt.dataset.plantLabel = t.plant_label || 'General Garden';
+        customOpt.textContent = t.plant_label || 'General Garden';
+        sel.insertBefore(customOpt, sel.firstChild);
+        sel.value = 'custom';
+      }
 
       form.classList.add('open');
       form.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -547,6 +719,8 @@
 
     function resetTaskForm() {
       form.reset();
+      const sel = document.getElementById('newTaskPlant');
+      if (sel) sel.querySelectorAll('[data-temp-custom]').forEach(o => o.remove());
       document.getElementById('editTaskId').value = '';
       document.getElementById('taskFormTitle').textContent = 'Add a Garden Task';
       form.classList.remove('open');
@@ -566,38 +740,75 @@
     form.onsubmit = async (e) => {
       e.preventDefault();
       const editId = document.getElementById('editTaskId').value;
-      const [zone_id, plant_id, plant_label] = document.getElementById('newTaskPlant').value.split('|');
+      const sel = document.getElementById('newTaskPlant');
+      const selectedOpt = sel.selectedOptions && sel.selectedOptions[0];
+      const ds = selectedOpt ? selectedOpt.dataset : {};
       const payload = {
         title: document.getElementById('newTaskTitle').value.trim(),
         phase: document.getElementById('newTaskPhase').value,
-        zone_id: zone_id || 'general',
-        plant_id: plant_id || null,
-        plant_label: plant_label || 'General Garden',
+        zone_id: ds.zoneId || 'general',
+        plant_id: ds.plantId || null,
+        plant_label: ds.plantLabel || 'General Garden',
         ru: document.getElementById('newTaskRu').value.trim(),
         weather_window: document.getElementById('newTaskWeather').value.trim(),
         notes: document.getElementById('newTaskNotes').value.trim(),
       };
       if (!payload.title) return;
 
-      if (editId) {
-        await api(`api/tasks/${editId}`, { method: 'PATCH', body: JSON.stringify(payload) });
-        showToast('Task updated');
-      } else {
-        await api('api/tasks', { method: 'POST', body: JSON.stringify(payload) });
-        if (activeFilter === 'done') activeFilter = 'all';
-        showToast('Task saved');
+      const saveBtn = document.getElementById('saveTaskBtn');
+      if (saveBtn) saveBtn.disabled = true;
+      try {
+        if (editId) {
+          await api(`api/tasks/${editId}`, { method: 'PATCH', body: JSON.stringify(payload) });
+          showToast('Task updated');
+        } else {
+          await api('api/tasks', { method: 'POST', body: JSON.stringify(payload) });
+          if (activeFilter === 'done') activeFilter = 'all';
+          showToast('Task saved');
+        }
+        resetTaskForm();
+        await load();
+      } catch (err) {
+        showToast(err.message || 'Could not save task');
+      } finally {
+        if (saveBtn) saveBtn.disabled = false;
       }
-      resetTaskForm();
-      await load();
     };
 
+    function resetCareForm() {
+      careForm.reset();
+      document.getElementById('editCareId').value = '';
+      document.getElementById('careFormTitle').textContent = 'Log Completed Treatment or Work';
+      document.getElementById('careDate').value = todayIso();
+      careForm.classList.remove('open');
+    }
+
+    function openEditCare(entry) {
+      document.getElementById('careFormTitle').textContent = 'Edit Care Log Entry';
+      document.getElementById('editCareId').value = String(entry.id);
+      document.getElementById('careDate').value = entry.logged_date || todayIso();
+      document.getElementById('carePlant').value = entry.plant_label || '';
+      document.getElementById('careAction').value = entry.action || '';
+      document.getElementById('careProduct').value = entry.product_dose || '';
+      document.getElementById('careNotes').value = entry.notes || '';
+      careForm.classList.add('open');
+      careForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      document.getElementById('careAction').focus();
+    }
+
     document.getElementById('toggleCareForm').onclick = () => {
-      careForm.classList.toggle('open');
-      if (careForm.classList.contains('open')) document.getElementById('carePlant').focus();
+      if (careForm.classList.contains('open') && !document.getElementById('editCareId').value) {
+        resetCareForm();
+      } else {
+        resetCareForm();
+        careForm.classList.add('open');
+        document.getElementById('carePlant').focus();
+      }
     };
-    document.getElementById('cancelCareForm').onclick = () => careForm.classList.remove('open');
+    document.getElementById('cancelCareForm').onclick = resetCareForm;
     careForm.onsubmit = async (e) => {
       e.preventDefault();
+      const editId = document.getElementById('editCareId').value;
       const payload = {
         logged_date: document.getElementById('careDate').value,
         plant_label: document.getElementById('carePlant').value.trim(),
@@ -606,12 +817,23 @@
         notes: document.getElementById('careNotes').value.trim(),
       };
       if (!payload.action) return;
-      await api('api/care-log', { method: 'POST', body: JSON.stringify(payload) });
-      careForm.reset();
-      document.getElementById('careDate').value = todayIso();
-      careForm.classList.remove('open');
-      showToast('Care log entry saved');
-      await load();
+      const saveBtn = document.getElementById('saveCareBtn');
+      if (saveBtn) saveBtn.disabled = true;
+      try {
+        if (editId) {
+          await api(`api/care-log/${editId}`, { method: 'PATCH', body: JSON.stringify(payload) });
+          showToast('Care log entry updated');
+        } else {
+          await api('api/care-log', { method: 'POST', body: JSON.stringify(payload) });
+          showToast('Care log entry saved');
+        }
+        resetCareForm();
+        await load();
+      } catch (err) {
+        showToast(err.message || 'Could not save care log entry');
+      } finally {
+        if (saveBtn) saveBtn.disabled = false;
+      }
     };
 
     function render() {
@@ -631,9 +853,9 @@
 
       const filterDefs = [
         { id: 'all', label: 'All Open', count: counts.all },
-        { id: 'now', label: 'Do Now (Nov–Dec)', count: counts.now, dot: 'dot-urgent' },
-        { id: 'winter', label: 'Late Winter (Feb–Mar)', count: counts.winter, dot: 'dot-winter' },
-        { id: 'spring', label: 'Spring & Summer', count: counts.spring, dot: 'dot-spring' },
+        { id: 'now', label: 'Do Now', count: counts.now, dot: 'dot-urgent' },
+        { id: 'winter', label: 'Upcoming', count: counts.winter, dot: 'dot-winter' },
+        { id: 'spring', label: 'Next Season', count: counts.spring, dot: 'dot-spring' },
         { id: 'done', label: 'Completed', count: counts.done },
       ];
 
@@ -772,15 +994,22 @@
         container.querySelectorAll('[data-del-task]').forEach(btn => {
           btn.onclick = async () => {
             if (!confirm('Delete this task?')) return;
-            await api(`api/tasks/${btn.dataset.delTask}`, { method: 'DELETE' });
-            showToast('Task deleted');
-            await load();
+            btn.disabled = true;
+            try {
+              await api(`api/tasks/${btn.dataset.delTask}`, { method: 'DELETE' });
+              showToast('Task deleted');
+              await load();
+            } catch (err) {
+              btn.disabled = false;
+              showToast(err.message || 'Could not delete task');
+            }
           };
         });
         container.querySelectorAll('[data-log-task]').forEach(btn => {
           btn.onclick = () => {
             const t = tasks.find(x => x.id === Number(btn.dataset.logTask));
             if (!t) return;
+            resetCareForm();
             document.getElementById('careDate').value = todayIso();
             document.getElementById('carePlant').value = t.plant_label || '';
             document.getElementById('careAction').value = t.title || '';
@@ -790,7 +1019,7 @@
           };
         });
         container.querySelectorAll('.task-thumb').forEach(box => {
-          box.onclick = () => openLightbox(box.dataset.zoom, box.dataset.cap);
+          bindActivate(box, () => openLightbox(box.dataset.zoom, box.dataset.cap));
         });
       }
 
@@ -814,18 +1043,33 @@
                     </div>
                     ${e.notes ? `<p class="shop-note">${esc(e.notes)}</p>` : ''}
                   </div>
-                  <button type="button" class="icon-action danger" data-del-care="${e.id}" title="Delete entry">&times;</button>
+                  <div class="row-actions">
+                    <button type="button" class="icon-action" data-edit-care="${e.id}" title="Edit entry">Edit</button>
+                    <button type="button" class="icon-action danger" data-del-care="${e.id}" title="Delete entry">&times;</button>
+                  </div>
                 </li>
               `).join('')}
             </ul>
           </div>
         `;
+        logEl.querySelectorAll('[data-edit-care]').forEach(btn => {
+          btn.onclick = () => {
+            const entry = entries.find(x => x.id === Number(btn.dataset.editCare));
+            if (entry) openEditCare(entry);
+          };
+        });
         logEl.querySelectorAll('[data-del-care]').forEach(btn => {
           btn.onclick = async () => {
             if (!confirm('Remove this care log entry?')) return;
-            await api(`api/care-log/${btn.dataset.delCare}`, { method: 'DELETE' });
-            showToast('Care log entry removed');
-            await load();
+            btn.disabled = true;
+            try {
+              await api(`api/care-log/${btn.dataset.delCare}`, { method: 'DELETE' });
+              showToast('Care log entry removed');
+              await load();
+            } catch (err) {
+              btn.disabled = false;
+              showToast(err.message || 'Could not remove care log entry');
+            }
           };
         });
       }
@@ -854,9 +1098,13 @@
     const form = document.getElementById('shopForm');
 
     async function load() {
-      shopData = await api('api/shopping');
-      render();
-      refreshNavCounts();
+      try {
+        shopData = await api('api/shopping');
+        render();
+        refreshNavCounts();
+      } catch (err) {
+        showServerBanner(err.message);
+      }
     }
 
     function openEditItem(item) {
@@ -906,18 +1154,26 @@
       };
       if (!payload.name) return;
 
-      if (editId) {
-        await api(`api/shopping/${editId}`, { method: 'PATCH', body: JSON.stringify(payload) });
-        showToast('Item updated');
-      } else {
-        await api('api/shopping', { method: 'POST', body: JSON.stringify(payload) });
-        if (activeFilter === 'bought') activeFilter = 'all';
-        if (activeFilter !== 'all' && activeFilter !== payload.category) activeFilter = 'all';
-        if (activeWhen !== 'all' && activeWhen !== payload.when_needed) activeWhen = 'all';
-        showToast('Item saved');
+      const saveBtn = document.getElementById('saveShopBtn');
+      if (saveBtn) saveBtn.disabled = true;
+      try {
+        if (editId) {
+          await api(`api/shopping/${editId}`, { method: 'PATCH', body: JSON.stringify(payload) });
+          showToast('Item updated');
+        } else {
+          await api('api/shopping', { method: 'POST', body: JSON.stringify(payload) });
+          if (activeFilter === 'bought') activeFilter = 'all';
+          if (activeFilter !== 'all' && activeFilter !== payload.category) activeFilter = 'all';
+          if (activeWhen !== 'all' && activeWhen !== payload.when_needed) activeWhen = 'all';
+          showToast('Item saved');
+        }
+        resetForm();
+        await load();
+      } catch (err) {
+        showToast(err.message || 'Could not save item');
+      } finally {
+        if (saveBtn) saveBtn.disabled = false;
       }
-      resetForm();
-      await load();
     };
 
     document.getElementById('copyShopBtn').onclick = async () => {
@@ -930,7 +1186,7 @@
       ['treatments', 'tools', 'soil', 'other'].forEach(catKey => {
         const items = needed.filter(i => i.category === catKey);
         if (!items.length) return;
-        lines.push(`${SHOP_CATS[catKey].title} (${SHOP_CATS[catKey].ru}):`);
+        lines.push(`${SHOP_CATS[catKey].title}:`);
         items.forEach(i => {
           const ru = i.ru ? ` / ${i.ru}` : '';
           const qty = i.qty ? ` — ${i.qty}` : '';
@@ -1079,7 +1335,6 @@
             <div class="shop-cat-head">
               <div>
                 <h2 class="shop-cat-title">${meta.title}</h2>
-                <div class="shop-cat-ru">${meta.ru}</div>
               </div>
               <span class="shop-cat-badge num">${badgeText}</span>
             </div>
@@ -1142,9 +1397,15 @@
       container.querySelectorAll('[data-del-shop]').forEach(btn => {
         btn.onclick = async () => {
           if (!confirm('Delete this item?')) return;
-          await api(`api/shopping/${btn.dataset.delShop}`, { method: 'DELETE' });
-          showToast('Item deleted');
-          await load();
+          btn.disabled = true;
+          try {
+            await api(`api/shopping/${btn.dataset.delShop}`, { method: 'DELETE' });
+            showToast('Item deleted');
+            await load();
+          } catch (err) {
+            btn.disabled = false;
+            showToast(err.message || 'Could not delete item');
+          }
         };
       });
     }
@@ -1155,7 +1416,14 @@
   // ==================== PAGE 4: CARE & PRUNING GUIDES ====================
   async function initGuides() {
     refreshNavCounts();
-    const { guides } = await api('api/guides');
+    let guidesData;
+    try {
+      guidesData = await api('api/guides');
+    } catch (err) {
+      showServerBanner(err.message);
+      return;
+    }
+    const { guides } = guidesData;
     const params = new URLSearchParams(window.location.search);
     const requestedTab = params.has('tab') ? Math.max(0, Number(params.get('tab') || 0)) : null;
     const targetHashId = (window.location.hash || '').replace(/^#/, '');
@@ -1228,8 +1496,8 @@
                 <div class="pg-visual-foot">
                   <span class="pg-visual-caption"></span>
                   <div class="pg-visual-links">
-                    <a class="pg-orig-link" href="#" target="_blank">Open original photo &nearr;</a>
-                    <a class="pg-orig-alt-link" href="#" target="_blank" style="display:none">90&deg; Side / Close-up &nearr;</a>
+                    <a class="pg-orig-link" href="#" target="_blank" rel="noopener noreferrer">Open original photo &nearr;</a>
+                    <a class="pg-orig-alt-link" href="#" target="_blank" rel="noopener noreferrer" style="display:none">90&deg; Side / Close-up &nearr;</a>
                   </div>
                 </div>
               </div>
@@ -1264,7 +1532,7 @@
             visualEl.style.display = '';
             img.src = annotatedSrc;
             img.alt = t.heading || g.title;
-            box.onclick = () => openLightbox(annotatedSrc, `${t.heading || g.title} — Annotated Diagram`);
+            bindActivate(box, () => openLightbox(annotatedSrc, `${t.heading || g.title} — Annotated Diagram`));
           } else {
             visualEl.style.display = 'none';
           }
@@ -1333,7 +1601,7 @@
             </div>
             <div class="pg-visual-foot">
               <span>${esc(c.photo_label || '')}</span>
-              ${fullSrc ? `<a href="${esc(fullSrc)}" target="_blank">Original photo &nearr;</a>` : ''}
+              ${fullSrc ? `<a href="${esc(fullSrc)}" target="_blank" rel="noopener noreferrer">Original photo &nearr;</a>` : ''}
             </div>
           </div>` : ''}
           <div class="aphid-body" ${thumbSrc ? '' : 'style="grid-column:1/-1;"'}>
@@ -1346,7 +1614,7 @@
               ${(c.steps || []).map(st => `
                 <div class="aphid-step">
                   <strong>${esc(st.heading || '')}</strong>
-                  ${esc(st.body || '')}
+                  ${escGuideStep(st.body || '')}
                 </div>
               `).join('')}
             </div>
@@ -1361,7 +1629,7 @@
         `;
         const pbox = art.querySelector('.aphid-photo-box');
         if (pbox && fullSrc) {
-          pbox.onclick = () => openLightbox(fullSrc, c.photo_caption || g.title);
+          bindActivate(pbox, () => openLightbox(fullSrc, c.photo_caption || g.title));
         }
         container.appendChild(art);
       } else {
@@ -1401,7 +1669,7 @@
             ` : `
               <div class="pg-steps-card">
                 ${c.summary ? `<p class="pg-summary">${esc(c.summary)}</p>` : ''}
-                ${steps.length ? `<ol class="pg-steps">${steps.map(s => typeof s === 'string' ? `<li>${esc(s)}</li>` : `<li><strong>${esc(s.heading || '')}</strong> ${esc(s.body || '')}</li>`).join('')}</ol>` : ''}
+                ${steps.length ? `<ol class="pg-steps">${steps.map(s => typeof s === 'string' ? `<li>${escGuideStep(s)}</li>` : `<li><strong>${esc(s.heading || '')}</strong> ${escGuideStep(s.body || '')}</li>`).join('')}</ol>` : ''}
                 ${g.plant_id ? `<div class="pg-steps-foot"><a class="inline-action" href="catalog.html#plant-${encodeURIComponent(g.plant_id)}">View plant in catalog &rarr;</a></div>` : ''}
               </div>
             `}
@@ -1410,7 +1678,7 @@
         `;
         const box = art.querySelector('.pg-img-box');
         if (box && imgSrc) {
-          box.onclick = () => openLightbox(imgSrc, c.caption || g.title);
+          bindActivate(box, () => openLightbox(imgSrc, c.caption || g.title));
         }
         container.appendChild(art);
       }
@@ -1430,10 +1698,17 @@
     const params = new URLSearchParams(window.location.search);
     let activeZone = params.get('zone') || 'all';
     let viewMode = 'detailed';
-    const [catalogData, guidesData] = await Promise.all([
-      api('api/catalog'),
-      api('api/guides').catch(() => ({ guides: [] })),
-    ]);
+    let catalogData;
+    let guidesData;
+    try {
+      [catalogData, guidesData] = await Promise.all([
+        api('api/catalog'),
+        api('api/guides').catch(() => ({ guides: [] })),
+      ]);
+    } catch (err) {
+      showServerBanner(err.message);
+      return;
+    }
     let data = catalogData;
 
     const plantGuideLinks = {};
@@ -1702,7 +1977,7 @@
                <div class="local-photo-cap" data-local-cap="1"></div>
                <div class="local-photo-actions">
                  <span data-cover-slot="1"></span>
-                 <a class="strip-btn" data-local-full-link="1" href="${esc(relUrl(activePhoto.full_path || activePhoto.thumb_path))}" target="_blank">Full size &nearr;</a>
+                 <a class="strip-btn" data-local-full-link="1" href="${esc(relUrl(activePhoto.full_path || activePhoto.thumb_path))}" target="_blank" rel="noopener noreferrer">Full size &nearr;</a>
                  ${activePhoto.id !== null ? '<button type="button" class="strip-btn danger" data-del-photo="1">Delete</button>' : ''}
                  <button type="button" class="strip-btn primary" data-toggle-add-photo="1">+ Add Photo</button>
                </div>
@@ -1720,17 +1995,19 @@
              </div>
            </div>`;
 
-      const refs = Array.isArray(p.refs) ? p.refs : [];
+      const refs = (Array.isArray(p.refs) ? p.refs : [])
+        .map(r => ({ ...r, safeUrl: safeHttpUrl(r && r.url) }))
+        .filter(r => r.safeUrl);
       const firstRef = refs[0] || null;
       const thumbsHtml = refs.map((r, i) =>
-        `<img src="${esc(r.url)}" data-idx="${i}" class="${i === 0 ? 'active' : ''}" alt="Reference ${i + 1}" title="${esc(r.attr || '')}" referrerpolicy="no-referrer" loading="lazy">`
+        `<img src="${esc(r.safeUrl)}" data-idx="${i}" class="${i === 0 ? 'active' : ''}" alt="Reference ${i + 1}" title="${esc(r.attr || '')}" referrerpolicy="no-referrer" loading="lazy">`
       ).join('');
 
       const refPane = firstRef
         ? `<div class="pane ref-pane">
              <span class="pane-label ref">Reference Photo</span>
-             <div class="img-box ref-box" data-zoom="${esc(firstRef.url.replace('/medium.', '/large.'))}" data-cap="${esc(p.name)}${p.ru ? ' / ' + esc(p.ru) : ''}${p.sci ? ' (' + esc(p.sci) + ')' : ''} — ${esc(firstRef.attr || 'Reference')}">
-               <img class="ref-main" src="${esc(firstRef.url)}" alt="${esc(p.name)} reference photo" referrerpolicy="no-referrer" loading="lazy">
+             <div class="img-box ref-box" data-zoom="${esc(firstRef.safeUrl.replace('/medium.', '/large.'))}" data-cap="${esc(p.name)}${p.ru ? ' / ' + esc(p.ru) : ''}${p.sci ? ' (' + esc(p.sci) + ')' : ''} — ${esc(firstRef.attr || 'Reference')}">
+               <img class="ref-main" src="${esc(firstRef.safeUrl)}" alt="${esc(p.name)} reference photo" referrerpolicy="no-referrer" loading="lazy">
              </div>
              <div class="thumb-strip">${thumbsHtml}</div>
              <div class="ref-meta-bar" data-ref-attr="1">${esc(firstRef.attr || 'Reference photo')}</div>
@@ -1801,7 +2078,7 @@
               ${guideBtn}
               <button type="button" class="inline-action" data-edit-plant="1">Edit note / status</button>
             </div>
-            ${wikiHref ? `<a class="wiki-link" href="${esc(wikiHref)}" target="_blank" rel="noopener">Wikipedia &nearr;</a>` : ''}
+            ${wikiHref ? `<a class="wiki-link" href="${esc(wikiHref)}" target="_blank" rel="noopener noreferrer">Wikipedia &nearr;</a>` : ''}
           </div>
           <div class="inline-editor-wrap">
             <form class="inline-status-form">
@@ -1941,21 +2218,21 @@
       const refAttrEl = card.querySelector('[data-ref-attr]');
       const stripImgs = card.querySelectorAll('.ref-pane .thumb-strip img');
       stripImgs.forEach(img => {
-        img.onclick = () => {
+        bindActivate(img, () => {
           const i = Number(img.dataset.idx);
           const r = refs[i];
           if (!r || !refMain || !refBox) return;
-          refMain.src = r.url;
-          refBox.dataset.zoom = r.url.replace('/medium.', '/large.');
+          refMain.src = r.safeUrl;
+          refBox.dataset.zoom = r.safeUrl.replace('/medium.', '/large.');
           refBox.dataset.cap = `${p.name}${p.ru ? ' / ' + p.ru : ''}${p.sci ? ' (' + p.sci + ')' : ''} — ${r.attr || 'Reference'}`;
           if (refAttrEl) refAttrEl.textContent = r.attr || 'Reference photo';
           stripImgs.forEach(t => t.classList.remove('active'));
           img.classList.add('active');
-        };
+        });
       });
 
       card.querySelectorAll('.img-box').forEach(box => {
-        box.onclick = () => openLightbox(box.dataset.zoom, box.dataset.cap);
+        bindActivate(box, () => openLightbox(box.dataset.zoom, box.dataset.cap));
       });
 
       // Wire inline + Add Photo form
@@ -2114,7 +2391,7 @@
         : (p.status.includes('Verify') || p.status.includes('Medium') ? 'warn' : '');
       const localThumb = relUrl(p.local_thumb);
       const localFull = relUrl(p.local_full || p.local_thumb);
-      const firstRefUrl = p.refs && p.refs[0] ? p.refs[0].url : '';
+      const firstRefUrl = p.refs && p.refs[0] ? safeHttpUrl(p.refs[0].url) : '';
       const thumbSrc = localThumb || firstRefUrl;
       const fullSrc = localFull || (firstRefUrl ? firstRefUrl.replace('/medium.', '/large.') : '');
       const isRefFallback = !localThumb;
@@ -2142,7 +2419,7 @@
       `;
 
       if (fullSrc) {
-        card.querySelector('.compact-photo').onclick = () => openLightbox(fullSrc, `${p.name}${p.ru ? ' / ' + p.ru : ''}${p.sci ? ' (' + p.sci + ')' : ''}`);
+        bindActivate(card.querySelector('.compact-photo'), () => openLightbox(fullSrc, `${p.name}${p.ru ? ' / ' + p.ru : ''}${p.sci ? ' (' + p.sci + ')' : ''}`));
       }
       card.querySelector('[data-inspect]').onclick = () => {
         viewMode = 'detailed';

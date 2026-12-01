@@ -10,12 +10,14 @@ from __future__ import annotations
 import argparse
 import hmac
 import http.server
+import ipaddress
 import json
 import mimetypes
 import os
 import shutil
 import socket
 import socketserver
+import sys
 import threading
 import urllib.parse
 import webbrowser
@@ -52,6 +54,7 @@ FORBIDDEN_EXTENSIONS = {
 }
 MAX_JSON_BYTES = 2 * 1024 * 1024
 MAX_UPLOAD_JSON_BYTES = 30 * 1024 * 1024
+DEFAULT_TRUSTED_PROXIES = frozenset({"172.30.32.2"})
 
 MIME_OVERRIDES = {
     ".html": "text/html; charset=utf-8",
@@ -107,6 +110,15 @@ def _coerce_bool(value: Any, field_name: str, default: bool | None = None) -> bo
     raise ValueError(f"{field_name} must be a boolean")
 
 
+def _resolve_trusted_proxies(trusted_proxies: set[str] | frozenset[str] | None = None) -> frozenset[str]:
+    if trusted_proxies is not None:
+        return frozenset(str(p).strip() for p in trusted_proxies if str(p).strip())
+    raw_env = os.environ.get("GARDEN_TRUSTED_PROXIES", "").strip()
+    if raw_env:
+        return frozenset(p.strip() for p in raw_env.split(",") if p.strip())
+    return DEFAULT_TRUSTED_PROXIES
+
+
 class GardenHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
     allow_reuse_address = True
@@ -119,11 +131,15 @@ class GardenHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
         store: GardenStore,
         mcp_token: str = "",
         repo_root: Path = ROOT,
+        trusted_proxies: set[str] | frozenset[str] | None = None,
+        trust_loopback: bool = True,
     ) -> None:
         self.store = store
-        self.mcp = MCPServer(store)
+        self.mcp = MCPServer(store, allow_source_path=False)
         self.mcp_token = mcp_token.strip()
         self.repo_root = repo_root.resolve()
+        self.trusted_proxies = _resolve_trusted_proxies(trusted_proxies)
+        self.trust_loopback = trust_loopback
         super().__init__(server_address, RequestHandlerClass)
 
 
@@ -170,6 +186,42 @@ class GardenHandler(http.server.BaseHTTPRequestHandler):
     ) -> None:
         self._send_json({"error": message}, status=status, extra_headers=extra_headers)
 
+    def _read_chunked_body(self, max_bytes: int) -> bytes:
+        chunks: list[bytes] = []
+        total_bytes = 0
+        while True:
+            size_line = self.rfile.readline(1024)
+            if not size_line:
+                raise ValueError("Incomplete chunked request body")
+            if not size_line.endswith(b"\n"):
+                raise ValueError("Invalid chunk header")
+            size_token = size_line.split(b";", 1)[0].strip()
+            if not size_token:
+                raise ValueError("Invalid chunk size")
+            try:
+                chunk_size = int(size_token, 16)
+            except ValueError as exc:
+                raise ValueError("Invalid chunk size") from exc
+            if chunk_size < 0:
+                raise ValueError("Invalid chunk size")
+            if chunk_size == 0:
+                while True:
+                    trailer = self.rfile.readline(4096)
+                    if not trailer or trailer in (b"\r\n", b"\n"):
+                        break
+                break
+            total_bytes += chunk_size
+            if total_bytes > max_bytes:
+                raise PayloadTooLargeError(f"Request body too large (limit {max_bytes} bytes)")
+            data = self.rfile.read(chunk_size)
+            if len(data) != chunk_size:
+                raise ValueError("Incomplete chunked request body")
+            crlf = self.rfile.readline(4)
+            if crlf not in (b"\r\n", b"\n"):
+                raise ValueError("Invalid chunk terminator")
+            chunks.append(data)
+        return b"".join(chunks)
+
     def _read_json_payload(
         self,
         *,
@@ -177,27 +229,36 @@ class GardenHandler(http.server.BaseHTTPRequestHandler):
         allow_list: bool = False,
         allow_empty: bool = True,
     ) -> Any:
-        raw_len = self.headers.get("Content-Length")
-        if raw_len is None or raw_len.strip() == "":
-            if allow_empty:
-                return {}
-            raise ValueError("Request body is required")
-        try:
-            length = int(raw_len.strip())
-        except ValueError as exc:
-            raise ValueError("Invalid Content-Length header") from exc
-        if length < 0:
-            raise ValueError("Invalid Content-Length header")
-        if length == 0:
-            if allow_empty:
-                return {}
-            raise ValueError("Request body is required")
-        if length > max_bytes:
-            raise PayloadTooLargeError(f"Request body too large (limit {max_bytes} bytes)")
+        te = (self.headers.get("Transfer-Encoding") or "").lower()
+        if "chunked" in te:
+            raw = self._read_chunked_body(max_bytes)
+            if not raw:
+                if allow_empty:
+                    return {}
+                raise ValueError("Request body is required")
+        else:
+            raw_len = self.headers.get("Content-Length")
+            if raw_len is None or raw_len.strip() == "":
+                if allow_empty:
+                    return {}
+                raise ValueError("Request body is required")
+            try:
+                length = int(raw_len.strip())
+            except ValueError as exc:
+                raise ValueError("Invalid Content-Length header") from exc
+            if length < 0:
+                raise ValueError("Invalid Content-Length header")
+            if length == 0:
+                if allow_empty:
+                    return {}
+                raise ValueError("Request body is required")
+            if length > max_bytes:
+                raise PayloadTooLargeError(f"Request body too large (limit {max_bytes} bytes)")
 
-        raw = self.rfile.read(length)
-        if len(raw) != length:
-            raise ValueError("Incomplete request body")
+            raw = self.rfile.read(length)
+            if len(raw) != length:
+                raise ValueError("Incomplete request body")
+
         data = json.loads(raw.decode("utf-8"))
         if isinstance(data, dict):
             return data
@@ -258,6 +319,37 @@ class GardenHandler(http.server.BaseHTTPRequestHandler):
 
         self.send_error(404, "Not Found")
 
+    def _is_trusted_client(self) -> bool:
+        raw_ip = str(self.client_address[0] if self.client_address else "").strip()
+        if not raw_ip:
+            return False
+        try:
+            ip = ipaddress.ip_address(raw_ip)
+        except ValueError:
+            return False
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+            ip = ip.ipv4_mapped
+        if self.server.trust_loopback and ip.is_loopback:
+            return True
+        return str(ip) in self.server.trusted_proxies
+
+    def _require_app_auth(self) -> bool:
+        if not self.server.mcp_token or self._is_trusted_client():
+            return True
+        return self._require_mcp_auth()
+
+    def _is_mcp_origin_allowed(self) -> bool:
+        origin = (self.headers.get("Origin") or "").strip()
+        if not origin:
+            return True
+        parsed = urllib.parse.urlparse(origin)
+        if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
+            return False
+        if parsed.hostname.lower() in ("localhost", "127.0.0.1", "::1"):
+            return True
+        host_hdr = (self.headers.get("Host") or "").strip().lower()
+        return bool(host_hdr and parsed.netloc.lower() == host_hdr)
+
     def _is_mcp_authorized(self) -> bool:
         expected = self.server.mcp_token
         if not expected:
@@ -281,6 +373,9 @@ class GardenHandler(http.server.BaseHTTPRequestHandler):
         return False
 
     def _handle_mcp_method_not_allowed(self) -> None:
+        if not self._is_mcp_origin_allowed():
+            self._send_error_json(403, "Forbidden origin")
+            return
         if not self._require_mcp_auth():
             return
         self._send_error_json(
@@ -290,6 +385,9 @@ class GardenHandler(http.server.BaseHTTPRequestHandler):
         )
 
     def _handle_mcp_post(self) -> None:
+        if not self._is_mcp_origin_allowed():
+            self._send_error_json(403, "Forbidden origin")
+            return
         if not self._require_mcp_auth():
             return
 
@@ -326,12 +424,13 @@ class GardenHandler(http.server.BaseHTTPRequestHandler):
         try:
             response = self.server.mcp.handle_payload(payload)
         except Exception as exc:
+            print(f"[garden-mcp] internal error: {exc}", file=sys.stderr, flush=True)
             req_id = payload.get("id") if isinstance(payload, dict) else None
             self._send_json(
                 {
                     "jsonrpc": "2.0",
                     "id": req_id,
-                    "error": {"code": -32603, "message": f"Internal error: {exc}"},
+                    "error": {"code": -32603, "message": "Internal server error"},
                 },
                 status=500,
             )
@@ -355,6 +454,22 @@ class GardenHandler(http.server.BaseHTTPRequestHandler):
         parts = self._path_parts(parsed.path)
         if parts == ["mcp"]:
             self._handle_mcp_method_not_allowed()
+            return
+
+        if parts == ["api", "health"]:
+            store = self.server.store
+            summary = store.get_summary()
+            self._send_json(
+                {
+                    "status": "ok",
+                    "db": store.db_path.name,
+                    "plants": summary["counts"]["total_plants"],
+                    "zones": summary["counts"]["total_zones"],
+                }
+            )
+            return
+
+        if not self._require_app_auth():
             return
 
         if path in PAGE_ROUTES:
@@ -388,18 +503,6 @@ class GardenHandler(http.server.BaseHTTPRequestHandler):
         if path.startswith("/api/"):
             store = self.server.store
             qs = urllib.parse.parse_qs(parsed.query)
-
-            if parts == ["api", "health"]:
-                summary = store.get_summary()
-                self._send_json(
-                    {
-                        "status": "ok",
-                        "db": store.db_path.name,
-                        "plants": summary["counts"]["total_plants"],
-                        "zones": summary["counts"]["total_zones"],
-                    }
-                )
-                return
 
             if parts == ["api", "summary"]:
                 self._send_json(store.get_summary())
@@ -490,6 +593,9 @@ class GardenHandler(http.server.BaseHTTPRequestHandler):
 
         if parts == ["mcp"]:
             self._handle_mcp_post()
+            return
+
+        if not self._require_app_auth():
             return
 
         is_upload_route = (
@@ -631,6 +737,9 @@ class GardenHandler(http.server.BaseHTTPRequestHandler):
         if parts == ["mcp"]:
             self._handle_mcp_method_not_allowed()
             return
+
+        if not self._require_app_auth():
+            return
         try:
             body: dict[str, Any] = self._read_json_payload(max_bytes=MAX_JSON_BYTES)
         except PayloadTooLargeError as exc:
@@ -657,6 +766,9 @@ class GardenHandler(http.server.BaseHTTPRequestHandler):
         parts = self._path_parts(parsed.path)
         if parts == ["mcp"]:
             self._handle_mcp_method_not_allowed()
+            return
+
+        if not self._require_app_auth():
             return
         try:
             body: dict[str, Any] = self._read_json_payload(max_bytes=MAX_JSON_BYTES)
@@ -767,6 +879,9 @@ class GardenHandler(http.server.BaseHTTPRequestHandler):
 
         if parts == ["mcp"]:
             self._handle_mcp_method_not_allowed()
+            return
+
+        if not self._require_app_auth():
             return
 
         store = self.server.store
@@ -890,6 +1005,8 @@ def create_server(
     port: int | None = None,
     store: GardenStore | None = None,
     mcp_token: str | None = None,
+    trusted_proxies: set[str] | frozenset[str] | None = None,
+    trust_loopback: bool = True,
 ) -> GardenHTTPServer:
     resolved_host = (host if host is not None else os.environ.get("GARDEN_HOST", "127.0.0.1")).strip() or "127.0.0.1"
     if port is None:
@@ -905,6 +1022,8 @@ def create_server(
         store=resolved_store,
         mcp_token=resolved_token,
         repo_root=ROOT,
+        trusted_proxies=trusted_proxies,
+        trust_loopback=trust_loopback,
     )
 
 

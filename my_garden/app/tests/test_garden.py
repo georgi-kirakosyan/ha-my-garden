@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import http.client
 import json
 import os
 import re
@@ -254,6 +255,91 @@ class GardenDatabaseAndStoreTests(unittest.TestCase):
         self.assertTrue(store.delete_shopping_item(item["id"]))
         self.assertTrue(store.delete_guide(guide["id"]))
         self.assertTrue(store.delete_plant(pid))
+
+    def test_strict_validation_url_xss_and_guide_image_cleanup(self) -> None:
+        store = GardenStore(data_dir=self.data_dir)
+        plant = store.add_plant({"name": "Rosemary", "zone_id": "patio"})
+        pid = plant["id"]
+
+        # URL scheme XSS rejection
+        for bad_url in ("javascript:alert(1)", "data:text/html,<script>", "//evil.example/x", "http://bad\nurl"):
+            with self.assertRaises(ValueError):
+                store.add_task({"title": "Bad guide link", "guide_link": bad_url})
+            with self.assertRaises(ValueError):
+                store.add_plant({"name": "Bad Wiki", "zone_id": "patio", "wiki": bad_url})
+            with self.assertRaises(ValueError):
+                store.upsert_guide({"title": "Bad Image", "guide_type": "care_note", "content": {"image": bad_url}})
+            with self.assertRaises(ValueError):
+                store.upsert_guide(
+                    {
+                        "title": "Bad Tab Image",
+                        "guide_type": "pruning_tabs",
+                        "content": {"tabs": [{"label": "T1", "original": bad_url}]},
+                    }
+                )
+
+        # Strict enum and foreign-key rejection
+        with self.assertRaises(ValueError):
+            store.update_plant(pid, {"status": ""})
+        with self.assertRaises(ValueError):
+            store.add_task({"title": "Bad phase", "phase": "autumn"})
+        task = store.add_task({"title": "Valid task", "phase": "now", "plant_id": pid})
+        with self.assertRaises(ValueError):
+            store.update_task(task["id"], {"phase": "invalid"})
+        with self.assertRaises(ValueError):
+            store.add_task({"title": "Missing plant", "plant_id": "nonexistent-plant"})
+        with self.assertRaises(ValueError):
+            store.update_task(task["id"], {"plant_id": "nonexistent-plant"})
+        with self.assertRaises(ValueError):
+            store.add_shopping_item({"name": "Bad cat", "category": "snacks"})
+        with self.assertRaises(ValueError):
+            store.add_shopping_item({"name": "Bad when", "when_needed": "later"})
+        with self.assertRaises(ValueError):
+            store.add_shopping_item({"name": "Missing plant", "plant_id": "nonexistent-plant"})
+        item = store.add_shopping_item({"name": "Good item", "category": "tools", "when_needed": "now"})
+        with self.assertRaises(ValueError):
+            store.update_shopping_item(item["id"], {"category": "invalid"})
+        with self.assertRaises(ValueError):
+            store.add_care_log({"action": "Watered", "plant_id": "nonexistent-plant"})
+        with self.assertRaises(ValueError):
+            store.add_care_log({"action": "Watered", "task_id": 999999})
+        log_entry = store.add_care_log({"action": "Watered", "plant_id": pid, "task_id": task["id"]})
+        with self.assertRaises(ValueError):
+            store.update_care_log(log_entry["id"], {"task_id": 999999})
+
+        # Orphaned guide image cleanup on replacement and deletion
+        img1 = store.save_guide_image(data_bytes=VALID_PNG_BYTES, filename="diag1.png")
+        img2 = store.save_guide_image(data_bytes=VALID_JPEG_BYTES, filename="diag2.jpg")
+        path1 = self.data_dir / img1["path"]
+        path2 = self.data_dir / img2["path"]
+        self.assertTrue(path1.is_file())
+        self.assertTrue(path2.is_file())
+
+        store.upsert_guide(
+            {
+                "id": "rosemary-prune",
+                "title": "Rosemary Pruning",
+                "guide_type": "care_note",
+                "content": {"image": img1["path"], "steps": ["Trim tips"]},
+            }
+        )
+        self.assertTrue(path1.is_file())
+
+        # Replace img1 with img2 -> img1 should be removed
+        store.upsert_guide(
+            {
+                "id": "rosemary-prune",
+                "title": "Rosemary Pruning",
+                "guide_type": "care_note",
+                "content": {"image": img2["path"], "steps": ["Trim tips"]},
+            }
+        )
+        self.assertFalse(path1.is_file())
+        self.assertTrue(path2.is_file())
+
+        # Delete guide -> img2 should be removed
+        self.assertTrue(store.delete_guide("rosemary-prune"))
+        self.assertFalse(path2.is_file())
 
 
 class GardenHttpAndMcpTests(unittest.TestCase):
@@ -587,6 +673,216 @@ class GardenHttpAndMcpTests(unittest.TestCase):
         zones_payload = json.loads(lines[1]["result"]["content"][0]["text"])
         self.assertEqual(len(zones_payload["zones"]), 4)
 
+    def test_http_mcp_blocks_source_path_and_checks_origin_and_chunked(self) -> None:
+        headers = {"Authorization": f"Bearer {self.token}"}
+        local_img = self.data_dir / "local.png"
+        local_img.write_bytes(VALID_PNG_BYTES)
+        self.store.add_plant({"id": "sage", "name": "Sage", "zone_id": "patio"})
+
+        # source_path must be blocked over HTTP MCP
+        for idx, (tool_name, args) in enumerate(
+            [
+                ("add_plant_photo", {"plant_id": "sage", "source_path": str(local_img)}),
+                ("add_plant", {"name": "Thyme", "zone_id": "patio", "photo": {"source_path": str(local_img)}}),
+                ("upload_guide_image", {"source_path": str(local_img)}),
+            ],
+            start=200,
+        ):
+            status, _, body = _http_request(
+                f"{self.base_url}/mcp",
+                method="POST",
+                headers=headers,
+                payload={
+                    "jsonrpc": "2.0",
+                    "id": idx,
+                    "method": "tools/call",
+                    "params": {"name": tool_name, "arguments": args},
+                },
+            )
+            self.assertEqual(status, 200)
+            res = json.loads(body)["result"]
+            self.assertTrue(res["isError"], f"{tool_name} unexpectedly allowed source_path over HTTP")
+
+        # DNS rebinding Origin check
+        status, _, _ = _http_request(
+            f"{self.base_url}/mcp",
+            method="POST",
+            headers={**headers, "Origin": "https://evil.example"},
+            payload={"jsonrpc": "2.0", "id": 210, "method": "tools/list"},
+        )
+        self.assertEqual(status, 403)
+
+        status, _, _ = _http_request(
+            f"{self.base_url}/mcp",
+            method="POST",
+            headers={**headers, "Origin": f"http://127.0.0.1:{self.port}"},
+            payload={"jsonrpc": "2.0", "id": 211, "method": "tools/list"},
+        )
+        self.assertEqual(status, 200)
+
+        # Chunked Transfer-Encoding on POST /mcp
+        rpc_bytes = json.dumps({"jsonrpc": "2.0", "id": 212, "method": "tools/list"}).encode("utf-8")
+        split_at = len(rpc_bytes) // 2
+        part1, part2 = rpc_bytes[:split_at], rpc_bytes[split_at:]
+        chunked_body = (
+            f"{len(part1):x}\r\n".encode("ascii") + part1 + b"\r\n"
+            + f"{len(part2):x}\r\n".encode("ascii") + part2 + b"\r\n"
+            + b"0\r\n\r\n"
+        )
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        try:
+            conn.request(
+                "POST",
+                "/mcp",
+                body=chunked_body,
+                headers={
+                    "Authorization": f"Bearer {self.token}",
+                    "Content-Type": "application/json",
+                    "Transfer-Encoding": "chunked",
+                },
+            )
+            resp = conn.getresponse()
+            raw = resp.read()
+            self.assertEqual(resp.status, 200)
+            tools = json.loads(raw)["result"]["tools"]
+            self.assertEqual(len(tools), len(TOOL_DEFINITIONS))
+        finally:
+            conn.close()
+
+    def test_static_security_payload_limits_and_concurrent_writes(self) -> None:
+        # Path traversal & forbidden extensions
+        for path in ("/static/../server.py", "/garden.db", "/static/..%2Fserver.py"):
+            status, _, _ = _http_request(f"{self.base_url}{path}")
+            self.assertEqual(status, 403, f"Expected 403 for {path}, got {status}")
+
+        # Malformed JSON -> 400
+        req = urllib.request.Request(
+            f"{self.base_url}/api/tasks",
+            data=b"{bad json",
+            method="POST",
+            headers={"Content-Type": "application/json"},
+        )
+        try:
+            urllib.request.urlopen(req, timeout=10)
+            self.fail("Expected HTTP 400")
+        except urllib.error.HTTPError as err:
+            with err:
+                self.assertEqual(err.code, 400)
+
+        # Oversized Content-Length -> 413
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        try:
+            conn.putrequest("POST", "/api/tasks")
+            conn.putheader("Content-Type", "application/json")
+            conn.putheader("Content-Length", str(3 * 1024 * 1024))
+            conn.endheaders()
+            resp = conn.getresponse()
+            resp.read()
+            self.assertEqual(resp.status, 413)
+        finally:
+            conn.close()
+
+        # Concurrent multi-threaded HTTP task writes
+        statuses: list[int] = []
+        lock = threading.Lock()
+
+        def _worker(idx: int) -> None:
+            st, _, _ = _http_request(
+                f"{self.base_url}/api/tasks",
+                method="POST",
+                payload={"title": f"Concurrent task {idx}", "phase": "now"},
+            )
+            with lock:
+                statuses.append(st)
+
+        threads = [threading.Thread(target=_worker, args=(i,)) for i in range(8)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=10)
+
+        self.assertEqual(statuses, [201] * 8)
+        self.assertEqual(len(self.store.list_tasks()["tasks"]), 8)
+
+    def test_remote_auth_boundary_and_trusted_proxy(self) -> None:
+        img = self.store.save_guide_image(data_bytes=VALID_PNG_BYTES, filename="auth_check.png")
+
+        # Non-loopback client simulation (trust_loopback=False, no trusted proxy)
+        remote_srv = create_server(
+            host="127.0.0.1",
+            port=0,
+            store=self.store,
+            mcp_token=self.token,
+            trusted_proxies=set(),
+            trust_loopback=False,
+        )
+        remote_port = remote_srv.server_address[1]
+        remote_url = f"http://127.0.0.1:{remote_port}"
+        remote_thread = threading.Thread(target=remote_srv.serve_forever, daemon=True)
+        remote_thread.start()
+        try:
+            # Watchdog health stays open without auth
+            st, _, _ = _http_request(f"{remote_url}/api/health")
+            self.assertEqual(st, 200)
+
+            # UI, REST API, and media require Bearer token when non-trusted
+            for method, path, payload in (
+                ("GET", "/", None),
+                ("GET", "/api/summary", None),
+                ("GET", f"/{img['path']}", None),
+                ("POST", "/api/tasks", {"title": "Unauthorized", "phase": "now"}),
+            ):
+                st, _, _ = _http_request(f"{remote_url}{path}", method=method, payload=payload)
+                self.assertEqual(st, 401, f"Expected 401 for unauthenticated {method} {path}")
+
+            auth_headers = {"Authorization": f"Bearer {self.token}"}
+            st, _, _ = _http_request(f"{remote_url}/", headers=auth_headers)
+            self.assertEqual(st, 200)
+            st, _, _ = _http_request(f"{remote_url}/api/summary", headers=auth_headers)
+            self.assertEqual(st, 200)
+            st, _, _ = _http_request(f"{remote_url}/{img['path']}", headers=auth_headers)
+            self.assertEqual(st, 200)
+            st, _, _ = _http_request(
+                f"{remote_url}/api/tasks",
+                method="POST",
+                headers=auth_headers,
+                payload={"title": "Authorized", "phase": "now"},
+            )
+            self.assertEqual(st, 201)
+        finally:
+            remote_srv.shutdown()
+            remote_srv.server_close()
+            remote_thread.join(timeout=3)
+
+        # Trusted proxy (e.g. HA Ingress): UI/API allowed, /mcp still requires Bearer token
+        proxy_srv = create_server(
+            host="127.0.0.1",
+            port=0,
+            store=self.store,
+            mcp_token=self.token,
+            trusted_proxies={"127.0.0.1"},
+            trust_loopback=False,
+        )
+        proxy_port = proxy_srv.server_address[1]
+        proxy_url = f"http://127.0.0.1:{proxy_port}"
+        proxy_thread = threading.Thread(target=proxy_srv.serve_forever, daemon=True)
+        proxy_thread.start()
+        try:
+            st, _, _ = _http_request(f"{proxy_url}/")
+            self.assertEqual(st, 200)
+            st, _, _ = _http_request(f"{proxy_url}/api/summary")
+            self.assertEqual(st, 200)
+            st, _, _ = _http_request(
+                f"{proxy_url}/mcp",
+                method="POST",
+                payload={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+            )
+            self.assertEqual(st, 401)
+        finally:
+            proxy_srv.shutdown()
+            proxy_srv.server_close()
+            proxy_thread.join(timeout=3)
+
 
 class IngressAndSanitizationTests(unittest.TestCase):
     def test_html_and_js_use_ingress_relative_urls(self) -> None:
@@ -664,6 +960,14 @@ class IngressAndSanitizationTests(unittest.TestCase):
         styles_css = (APP_DIR / "static" / "styles.css").read_text(encoding="utf-8")
         self.assertNotIn(".rail-db-status", styles_css)
         self.assertNotIn(".db-dot", styles_css)
+
+        # No hardcoded Russian shopping categories, guide steps formatted in both branches, noopener on _blank
+        app_js = (APP_DIR / "static" / "app.js").read_text(encoding="utf-8")
+        for ru_term in ("Защита растений", "Шпалера", "Почва", "Прочее"):
+            self.assertNotIn(ru_term, app_js)
+        self.assertGreaterEqual(app_js.count("escGuideStep(s)"), 3)
+        for match in re.finditer(r"<a\b[^>]*target=[\"']_blank[\"'][^>]*>", app_js):
+            self.assertIn("noopener", match.group(0), f"Missing rel=noopener on {match.group(0)}")
 
     def test_no_personal_seed_strings_in_addon_package(self) -> None:
         this_file = Path(__file__).resolve()

@@ -1,6 +1,6 @@
 FROM python:3.12-slim
 
-ARG BUILD_VERSION="0.1.3"
+ARG BUILD_VERSION="0.1.4"
 
 LABEL \
     org.opencontainers.image.title="My Garden" \
@@ -12,7 +12,7 @@ LABEL \
     io.hass.type="addon" \
     io.hass.version="${BUILD_VERSION}"
 
-RUN pip install --no-cache-dir Pillow pillow-heif
+RUN pip install --no-cache-dir "Pillow>=11.0,<13" "pillow-heif>=0.20,<2"
 
 WORKDIR /app
 
@@ -21,5 +21,8 @@ COPY run.sh /run.sh
 RUN chmod +x /run.sh
 
 EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/health', timeout=3)" || exit 1
 
 CMD ["/run.sh"]

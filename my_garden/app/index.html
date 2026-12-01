@@ -108,7 +108,43 @@
       <div class="zones-overview-grid" id="dashZones"></div>
 
       <section class="profile-card">
-        <h2>Garden Profile &amp; Safety Guardrails</h2>
+        <div class="profile-card-head">
+          <h2>Garden Profile &amp; Safety Guardrails</h2>
+          <button type="button" class="btn btn-outline btn-xs" id="toggleProfileForm">Edit Profile</button>
+        </div>
+        <form class="add-drawer" id="profileForm">
+          <h3 class="add-drawer-title">Edit Garden Profile</h3>
+          <div class="form-grid">
+            <div class="form-field">
+              <label for="profGardenName">Garden Name</label>
+              <input id="profGardenName" type="text" placeholder="My Garden">
+            </div>
+            <div class="form-field">
+              <label for="profLocation">Location</label>
+              <input id="profLocation" type="text" placeholder="e.g., Portland, OR">
+            </div>
+            <div class="form-field">
+              <label for="profClimate">Climate / Hardiness Zone</label>
+              <input id="profClimate" type="text" placeholder="e.g., USDA Zone 8b">
+            </div>
+            <div class="form-field">
+              <label for="profFrost">Frost Window</label>
+              <input id="profFrost" type="text" placeholder="e.g., Last frost mid-April">
+            </div>
+            <div class="form-field span-2">
+              <label for="profSoil">Soil &amp; Irrigation</label>
+              <textarea id="profSoil" placeholder="Soil type, pH, drainage, watering setup..."></textarea>
+            </div>
+            <div class="form-field span-2">
+              <label for="profSafety">Safety &amp; Preferences</label>
+              <textarea id="profSafety" placeholder="Organic-only, pet/child re-entry rules..."></textarea>
+            </div>
+          </div>
+          <div class="form-actions">
+            <button type="button" class="btn btn-outline btn-xs" id="cancelProfileForm">Cancel</button>
+            <button type="submit" class="btn btn-primary btn-xs" id="saveProfileBtn">Save Profile</button>
+          </div>
+        </form>
         <div class="profile-grid" id="dashProfile"></div>
       </section>
     </div>

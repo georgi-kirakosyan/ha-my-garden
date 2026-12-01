@@ -15,7 +15,7 @@ import unicodedata
 from pathlib import Path
 from typing import Any
 
-from db_init import default_profile, init_db, normalize_guide_link, resolve_paths
+from db_init import default_profile, init_db, normalize_guide_link, resolve_paths, validate_safe_url
 
 VALID_PHASES = {"now", "winter", "spring"}
 VALID_SHOP_CATS = {"treatments", "tools", "soil", "other"}
@@ -47,7 +47,29 @@ _DATA_URL_PREFIX_RE = re.compile(r"^data:[^;]+;base64,", re.IGNORECASE)
 
 
 def utc_now_iso() -> str:
-    return datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _extract_guide_media_paths(obj: Any) -> list[str]:
+    """Recursively collect unique 'assets/guides/...' paths referenced in guide content."""
+    found: list[str] = []
+    seen: set[str] = set()
+
+    def _walk(node: Any) -> None:
+        if isinstance(node, dict):
+            for v in node.values():
+                _walk(v)
+        elif isinstance(node, list):
+            for item in node:
+                _walk(item)
+        elif isinstance(node, str):
+            clean = node.strip().split("?", 1)[0].split("#", 1)[0].lstrip("/")
+            if clean.startswith("assets/guides/") and clean not in seen:
+                seen.add(clean)
+                found.append(clean)
+
+    _walk(obj)
+    return found
 
 
 def today_iso() -> str:
@@ -295,7 +317,7 @@ class GardenStore:
         guide_contents = [r["content_json"] for r in conn.execute("SELECT content_json FROM guides")]
         data_root = self.data_dir.resolve()
         for rel in rel_paths:
-            if not rel or not rel.startswith(("photos/", "assets/thumbs/")):
+            if not rel or not rel.startswith(("photos/", "assets/thumbs/", "assets/guides/")):
                 continue
             in_photos = conn.execute(
                 "SELECT 1 FROM plant_photos WHERE thumb_path = ? OR full_path = ? LIMIT 1",
@@ -516,14 +538,7 @@ class GardenStore:
         conn = self._connect()
         try:
             requested_id = str(data.get("id") or "").strip() or None
-            if requested_id:
-                norm_id = slugify(requested_id, default="zone")
-                if conn.execute("SELECT 1 FROM zones WHERE id = ?", (norm_id,)).fetchone():
-                    zone_id = self._unique_zone_slug(conn, title, requested_id=requested_id)
-                else:
-                    zone_id = norm_id
-            else:
-                zone_id = self._unique_zone_slug(conn, title)
+            zone_id = self._unique_zone_slug(conn, title, requested_id=requested_id)
 
             raw_sort = data.get("sort_order")
             if raw_sort is not None:
@@ -795,6 +810,8 @@ class GardenStore:
         order_label = str(data.get("order_label") or "").strip()
         notes = str(data.get("notes") or "").strip()
         wiki = str(data.get("wiki") or "").strip()
+        if wiki:
+            wiki = validate_safe_url(wiki, "wiki", allow_relative=False) or ""
         photo_label = str(data.get("photo_label") or "").strip()
 
         # Pre-validate optional reference URL(s)
@@ -921,10 +938,9 @@ class GardenStore:
 
             if "status" in data:
                 status_val = str(data["status"] or "").strip()
-                if status_val:
-                    if status_val not in VALID_STATUSES:
-                        raise ValueError(f"Invalid status: {status_val!r}")
-                    updates["status"] = status_val
+                if not status_val or status_val not in VALID_STATUSES:
+                    raise ValueError(f"Invalid status: {status_val!r}")
+                updates["status"] = status_val
 
             if "zone_id" in data:
                 zone_val = str(data["zone_id"] or "").strip()
@@ -937,7 +953,10 @@ class GardenStore:
 
             for field in ("ru", "sci", "zone_label", "order_label", "photo_label", "notes", "wiki"):
                 if field in data:
-                    updates[field] = str(data[field] or "").strip()
+                    val = str(data[field] or "").strip()
+                    if field == "wiki" and val:
+                        val = validate_safe_url(val, "wiki", allow_relative=False) or ""
+                    updates[field] = val
 
             if "sort_order" in data:
                 raw_sort = data["sort_order"]
@@ -1184,9 +1203,31 @@ class GardenStore:
         if raw_content is None:
             content: dict[str, Any] = {}
         elif isinstance(raw_content, dict):
-            content = raw_content
+            content = dict(raw_content)
         else:
             raise ValueError("content must be a JSON object")
+
+        for url_key in ("image", "thumb", "full"):
+            if url_key in content and content[url_key] is not None:
+                content[url_key] = validate_safe_url(
+                    content[url_key], f"content.{url_key}", allow_relative=True
+                )
+        if isinstance(content.get("tabs"), list):
+            validated_tabs: list[Any] = []
+            for tab in content["tabs"]:
+                if isinstance(tab, dict):
+                    tab_copy = dict(tab)
+                    for tab_url_key in ("annotated", "original", "original_alt"):
+                        if tab_url_key in tab_copy and tab_copy[tab_url_key] is not None:
+                            tab_copy[tab_url_key] = validate_safe_url(
+                                tab_copy[tab_url_key],
+                                f"content.tabs[].{tab_url_key}",
+                                allow_relative=True,
+                            )
+                    validated_tabs.append(tab_copy)
+                else:
+                    validated_tabs.append(tab)
+            content["tabs"] = validated_tabs
 
         raw_id = str(data.get("id") or "").strip()
         guide_id = slugify(raw_id or title, default="guide")
@@ -1197,7 +1238,15 @@ class GardenStore:
                 if not conn.execute("SELECT 1 FROM plants WHERE id = ?", (plant_id,)).fetchone():
                     raise ValueError(f"Unknown plant_id: {plant_id!r}")
 
-            existing = conn.execute("SELECT sort_order FROM guides WHERE id = ?", (guide_id,)).fetchone()
+            existing = conn.execute(
+                "SELECT sort_order, content_json FROM guides WHERE id = ?",
+                (guide_id,),
+            ).fetchone()
+            old_paths = (
+                _extract_guide_media_paths(json.loads(existing["content_json"]))
+                if existing is not None
+                else []
+            )
             raw_sort = data.get("sort_order")
             if raw_sort is not None:
                 if isinstance(raw_sort, bool) or not isinstance(raw_sort, int):
@@ -1225,6 +1274,11 @@ class GardenStore:
                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                         (guide_id, sort_order, guide_type, plant_id, title, subtitle, timing, badge, content_json),
                     )
+            if old_paths:
+                new_paths = set(_extract_guide_media_paths(content))
+                orphans = [p for p in old_paths if p not in new_paths]
+                if orphans:
+                    self._cleanup_unreferenced_media(conn, orphans)
             row = conn.execute("SELECT * FROM guides WHERE id = ?", (guide_id,)).fetchone()
             g = dict(row)
             g["content"] = json.loads(g.pop("content_json"))
@@ -1235,8 +1289,17 @@ class GardenStore:
     def delete_guide(self, guide_id: str) -> bool:
         conn = self._connect()
         try:
+            existing = conn.execute(
+                "SELECT content_json FROM guides WHERE id = ?",
+                (guide_id,),
+            ).fetchone()
+            if not existing:
+                return False
+            media_paths = _extract_guide_media_paths(json.loads(existing["content_json"]))
             with conn:
                 cur = conn.execute("DELETE FROM guides WHERE id = ?", (guide_id,))
+            if cur.rowcount > 0 and media_paths:
+                self._cleanup_unreferenced_media(conn, media_paths)
             return cur.rowcount > 0
         finally:
             conn.close()
@@ -1400,9 +1463,15 @@ class GardenStore:
         title = str(data.get("title") or "").strip()
         if not title:
             raise ValueError("Task title is required")
-        phase = str(data.get("phase") or "now").strip() or "now"
-        if phase not in VALID_PHASES:
+        raw_phase = data.get("phase")
+        if raw_phase is None or str(raw_phase).strip() == "":
             phase = "now"
+        else:
+            if not isinstance(raw_phase, str):
+                raise ValueError("phase must be a string")
+            phase = raw_phase.strip()
+            if phase not in VALID_PHASES:
+                raise ValueError(f"Invalid phase: {phase!r} (expected one of {sorted(VALID_PHASES)})")
         zone_id = str(data.get("zone_id") or "general").strip() or "general"
         plant_id = str(data.get("plant_id") or "").strip() or None
         plant_label = str(data.get("plant_label") or "General Garden").strip() or "General Garden"
@@ -1411,8 +1480,16 @@ class GardenStore:
         weather_window = str(data.get("weather_window") or "").strip()
         guide_link = normalize_guide_link(data.get("guide_link")) if data.get("guide_link") is not None else None
         guide_label = str(data.get("guide_label")).strip() if data.get("guide_label") is not None else None
-        thumb = str(data.get("thumb")).strip() if data.get("thumb") is not None else None
-        full_photo = str(data.get("full_photo")).strip() if data.get("full_photo") is not None else None
+        thumb = validate_safe_url(data.get("thumb"), "thumb", allow_relative=True) if data.get("thumb") is not None else None
+        if thumb == "":
+            thumb = None
+        full_photo = (
+            validate_safe_url(data.get("full_photo"), "full_photo", allow_relative=True)
+            if data.get("full_photo") is not None
+            else None
+        )
+        if full_photo == "":
+            full_photo = None
         thumb_cap = str(data.get("thumb_cap")).strip() if data.get("thumb_cap") is not None else None
 
         conn = self._connect()
@@ -1420,12 +1497,11 @@ class GardenStore:
             if plant_id:
                 exists = conn.execute("SELECT id, name, zone_id FROM plants WHERE id = ?", (plant_id,)).fetchone()
                 if not exists:
-                    plant_id = None
-                else:
-                    if plant_label == "General Garden":
-                        plant_label = exists["name"]
-                    if zone_id == "general":
-                        zone_id = exists["zone_id"]
+                    raise ValueError(f"Unknown plant_id: {plant_id!r}")
+                if plant_label == "General Garden":
+                    plant_label = exists["name"]
+                if zone_id == "general":
+                    zone_id = exists["zone_id"]
 
             with conn:
                 cur = conn.execute(
@@ -1478,17 +1554,23 @@ class GardenStore:
                 phase_val = data["phase"]
                 if not isinstance(phase_val, str):
                     raise ValueError("phase must be a string")
-                if phase_val in VALID_PHASES:
-                    updates["phase"] = phase_val
+                phase_clean = phase_val.strip()
+                if phase_clean not in VALID_PHASES:
+                    raise ValueError(f"Invalid phase: {phase_clean!r} (expected one of {sorted(VALID_PHASES)})")
+                updates["phase"] = phase_clean
             if "plant_id" in data:
                 pid = str(data["plant_id"] or "").strip() or None
                 if pid and not conn.execute("SELECT 1 FROM plants WHERE id = ?", (pid,)).fetchone():
-                    pid = None
+                    raise ValueError(f"Unknown plant_id: {pid!r}")
                 updates["plant_id"] = pid
-            for opt_field in ("thumb", "full_photo", "thumb_cap"):
+            for opt_field in ("thumb", "full_photo"):
                 if opt_field in data:
-                    val = str(data[opt_field] or "").strip() if data[opt_field] is not None else ""
+                    raw_opt = data[opt_field]
+                    val = validate_safe_url(raw_opt, opt_field, allow_relative=True) if raw_opt is not None else None
                     updates[opt_field] = val or None
+            if "thumb_cap" in data:
+                val = str(data["thumb_cap"] or "").strip() if data["thumb_cap"] is not None else ""
+                updates["thumb_cap"] = val or None
 
             if updates:
                 cols = ", ".join(f"{k} = ?" for k in updates)
@@ -1571,25 +1653,29 @@ class GardenStore:
         product_dose = str(data.get("product_dose") or "").strip()
         notes = str(data.get("notes") or "").strip()
         plant_id = str(data.get("plant_id") or "").strip() or None
-        task_id = data.get("task_id") or None
+        raw_task_id = data.get("task_id")
+        task_id: int | None
+        if raw_task_id is None or (isinstance(raw_task_id, str) and not raw_task_id.strip()):
+            task_id = None
+        elif isinstance(raw_task_id, bool) or isinstance(raw_task_id, float):
+            raise ValueError("task_id must be an integer")
+        else:
+            try:
+                task_id = int(raw_task_id)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("task_id must be an integer") from exc
 
         conn = self._connect()
         try:
             if plant_id:
                 prow = conn.execute("SELECT id, name FROM plants WHERE id = ?", (plant_id,)).fetchone()
                 if not prow:
-                    plant_id = None
-                elif plant_label == "General Garden":
+                    raise ValueError(f"Unknown plant_id: {plant_id!r}")
+                if plant_label == "General Garden":
                     plant_label = prow["name"]
             if task_id is not None:
-                try:
-                    tid = int(task_id)
-                except (TypeError, ValueError):
-                    tid = None
-                if tid is None or not conn.execute("SELECT 1 FROM tasks WHERE id = ?", (tid,)).fetchone():
-                    task_id = None
-                else:
-                    task_id = tid
+                if not conn.execute("SELECT 1 FROM tasks WHERE id = ?", (task_id,)).fetchone():
+                    raise ValueError(f"Unknown task_id: {task_id!r}")
 
             with conn:
                 cur = conn.execute(
@@ -1632,16 +1718,18 @@ class GardenStore:
                 if pid:
                     prow = conn.execute("SELECT id, name FROM plants WHERE id = ?", (pid,)).fetchone()
                     if not prow:
-                        pid = None
-                    elif "plant_label" not in updates and existing["plant_label"] == "General Garden":
+                        raise ValueError(f"Unknown plant_id: {pid!r}")
+                    if "plant_label" not in updates and existing["plant_label"] == "General Garden":
                         updates["plant_label"] = prow["name"]
                 updates["plant_id"] = pid
             if "task_id" in data:
                 raw_tid = data["task_id"]
-                if raw_tid is None:
+                if raw_tid is None or (isinstance(raw_tid, str) and not raw_tid.strip()):
                     updates["task_id"] = None
                 else:
-                    if isinstance(raw_tid, bool) or not isinstance(raw_tid, int):
+                    if isinstance(raw_tid, bool) or isinstance(raw_tid, float):
+                        raise ValueError("task_id must be an integer")
+                    if not isinstance(raw_tid, int):
                         try:
                             tid = int(raw_tid)
                         except (TypeError, ValueError) as exc:
@@ -1649,7 +1737,7 @@ class GardenStore:
                     else:
                         tid = raw_tid
                     if not conn.execute("SELECT 1 FROM tasks WHERE id = ?", (tid,)).fetchone():
-                        tid = None
+                        raise ValueError(f"Unknown task_id: {tid!r}")
                     updates["task_id"] = tid
 
             if updates:
@@ -1705,12 +1793,24 @@ class GardenStore:
         name = str(data.get("name") or "").strip()
         if not name:
             raise ValueError("Item name is required")
-        category = str(data.get("category") or "other").strip()
-        if category not in VALID_SHOP_CATS:
+        raw_cat = data.get("category")
+        if raw_cat is None or str(raw_cat).strip() == "":
             category = "other"
-        when_needed = str(data.get("when_needed") or "winter").strip()
-        if when_needed not in VALID_PHASES:
+        else:
+            if not isinstance(raw_cat, str):
+                raise ValueError("category must be a string")
+            category = raw_cat.strip()
+            if category not in VALID_SHOP_CATS:
+                raise ValueError(f"Invalid category: {category!r} (expected one of {sorted(VALID_SHOP_CATS)})")
+        raw_when = data.get("when_needed")
+        if raw_when is None or str(raw_when).strip() == "":
             when_needed = "winter"
+        else:
+            if not isinstance(raw_when, str):
+                raise ValueError("when_needed must be a string")
+            when_needed = raw_when.strip()
+            if when_needed not in VALID_PHASES:
+                raise ValueError(f"Invalid when_needed: {when_needed!r} (expected one of {sorted(VALID_PHASES)})")
         ru = str(data.get("ru") or "").strip()
         qty = str(data.get("qty") or "").strip()
         for_plant = str(data.get("for_plant") or "").strip()
@@ -1722,8 +1822,8 @@ class GardenStore:
             if plant_id:
                 prow = conn.execute("SELECT id, name FROM plants WHERE id = ?", (plant_id,)).fetchone()
                 if not prow:
-                    plant_id = None
-                elif not for_plant:
+                    raise ValueError(f"Unknown plant_id: {plant_id!r}")
+                if not for_plant:
                     for_plant = prow["name"]
 
             with conn:
@@ -1760,18 +1860,22 @@ class GardenStore:
                 cat_val = data["category"]
                 if not isinstance(cat_val, str):
                     raise ValueError("category must be a string")
-                if cat_val in VALID_SHOP_CATS:
-                    updates["category"] = cat_val
+                cat_clean = cat_val.strip()
+                if cat_clean not in VALID_SHOP_CATS:
+                    raise ValueError(f"Invalid category: {cat_clean!r} (expected one of {sorted(VALID_SHOP_CATS)})")
+                updates["category"] = cat_clean
             if "when_needed" in data:
                 when_val = data["when_needed"]
                 if not isinstance(when_val, str):
                     raise ValueError("when_needed must be a string")
-                if when_val in VALID_PHASES:
-                    updates["when_needed"] = when_val
+                when_clean = when_val.strip()
+                if when_clean not in VALID_PHASES:
+                    raise ValueError(f"Invalid when_needed: {when_clean!r} (expected one of {sorted(VALID_PHASES)})")
+                updates["when_needed"] = when_clean
             if "plant_id" in data:
                 pid = str(data["plant_id"] or "").strip() or None
                 if pid and not conn.execute("SELECT 1 FROM plants WHERE id = ?", (pid,)).fetchone():
-                    pid = None
+                    raise ValueError(f"Unknown plant_id: {pid!r}")
                 updates["plant_id"] = pid
 
             if updates:

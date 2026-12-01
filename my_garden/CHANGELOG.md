@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.4
+
+- **Security hardening:**
+  - Enforced `mcp_token` Bearer auth on direct non-Ingress requests to port `8080/tcp` (UI, REST `/api/*`, and media) while keeping Home Assistant Ingress, loopback, and `/api/health` accessible.
+  - Blocked `source_path` file-read arguments on HTTP `POST /mcp` (requiring `content_base64` over HTTP while keeping `source_path` for stdio `mcp_server.py`).
+  - Added `Origin` header validation on `/mcp` to prevent DNS rebinding and scrubbed internal error details from HTTP JSON-RPC `-32603` responses.
+  - Validated URL schemes across backend and frontend (`guide_link`, `wiki`, `refs`, and guide media) to block `javascript:`/`data:`/control-char payloads, and added `rel="noopener noreferrer"` to external links.
+- **Backend correctness & reliability:**
+  - Switched `utc_now_iso()` to true UTC timestamps, added `Transfer-Encoding: chunked` body support in the HTTP server, cleaned up orphaned `assets/guides/` images on guide update/deletion, and raised explicit `ValueError`s on invalid phases, categories, statuses, or missing plant/task IDs.
+- **Frontend fixes, editing & accessibility:**
+  - Fixed `care_note` and `pest_alert` inline step formatting, preserved custom plant labels in task editing, added inline **Edit Profile** (Overview) and **Edit** Care Log entry forms, wrapped async UI actions in error handling with in-flight button disabling, removed leftover non-English shopping subtitles and hardcoded hemisphere months, and added keyboard activation, `:focus-visible` outlines, and lightbox focus restoration.
+- **CI, container & tests:**
+  - Gated GHCR container releases on passing Python unit tests and JS syntax checks, pinned `Pillow`/`pillow-heif` version ranges, added a Docker `HEALTHCHECK`, and expanded the test suite to 15 tests.
+
 ## 0.1.3
 
 - Removed technical storage, database, server, and API jargon from the web UI:

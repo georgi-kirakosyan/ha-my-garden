@@ -25,7 +25,7 @@ SUPPORTED_PROTOCOL_VERSIONS = ("2025-03-26", "2024-11-05")
 
 SERVER_INFO = {
     "name": "my-garden-mcp",
-    "version": "0.1.1",
+    "version": "0.1.4",
 }
 
 SERVER_INSTRUCTIONS = (
@@ -237,7 +237,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         },
         required=["plant_id", "ref_id"],
     ),
-    # --- Plant Photos (4) ---
+    # --- Plant Photos (5) ---
     _tool_def(
         "add_plant_photo",
         "Attach a dated photo to an existing plant from a local file path or base64 payload, auto-generating an 820px thumbnail.",
@@ -517,7 +517,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         },
         required=["item_id"],
     ),
-    # --- Care Log (3) ---
+    # --- Care Log (4) ---
     _tool_def(
         "list_care_log",
         "Query completed garden care history entries, optionally filtered by plant_id or date range.",
@@ -681,8 +681,9 @@ class _RawToolResult:
 class MCPServer:
     """Transport-agnostic JSON-RPC 2.0 MCP handler backed by GardenStore."""
 
-    def __init__(self, store: GardenStore) -> None:
+    def __init__(self, store: GardenStore, *, allow_source_path: bool = True) -> None:
         self.store = store
+        self.allow_source_path = allow_source_path
         self._tool_handlers: dict[str, Callable[[dict[str, Any]], Any]] = {
             "get_garden_summary": self._tool_get_garden_summary,
             "get_garden_profile": self._tool_get_garden_profile,
@@ -910,6 +911,8 @@ class MCPServer:
                 raise ValueError("Use content_base64 or source_path in photo")
             has_src = photo.get("source_path") is not None and str(photo.get("source_path")).strip() != ""
             has_b64 = photo.get("content_base64") is not None and str(photo.get("content_base64")).strip() != ""
+            if has_src and not self.allow_source_path:
+                raise ValueError("source_path is not allowed over HTTP MCP; provide content_base64 instead")
             if has_src and has_b64:
                 raise ValueError("Provide either photo.source_path or photo.content_base64, not both")
         return self.store.add_plant(payload)
@@ -950,6 +953,8 @@ class MCPServer:
 
         has_src = source_path is not None and str(source_path).strip() != ""
         has_b64 = content_base64 is not None and str(content_base64).strip() != ""
+        if has_src and not self.allow_source_path:
+            raise ValueError("source_path is not allowed over HTTP MCP; provide content_base64 instead")
         if has_src and has_b64:
             raise ValueError("Provide either source_path or content_base64, not both")
 
@@ -1075,6 +1080,8 @@ class MCPServer:
         content_base64 = args.get("content_base64")
         has_src = source_path is not None and str(source_path).strip() != ""
         has_b64 = content_base64 is not None and str(content_base64).strip() != ""
+        if has_src and not self.allow_source_path:
+            raise ValueError("source_path is not allowed over HTTP MCP; provide content_base64 instead")
         if has_src and has_b64:
             raise ValueError("Provide either source_path or content_base64, not both")
 

@@ -45,12 +45,12 @@ A visual plant catalog, seasonal care hub, dated photo archive, and full-feature
 | Option | Default | Description |
 | :--- | :--- | :--- |
 | `garden_name` | `My Garden` | Default display title used on initial database setup (overridable in `garden_profile`). |
-| `mcp_token` | *(empty)* | Optional Bearer token required for `POST /mcp` requests (`Authorization: Bearer <token>`). |
+| `mcp_token` | *(empty)* | Optional Bearer token required for `POST /mcp` and direct non-Ingress requests on port `8080/tcp` (`Authorization: Bearer <token>`). Home Assistant Ingress and `/api/health` remain accessible automatically. |
 
 ### Enabling Remote MCP Access
 
 1. In the App's **Configuration → Network** section, map container port `8080/tcp` to a host port (for example `8080`).
-2. Set a strong random secret in **`mcp_token`** and restart the App.
+2. Set a strong random secret in **`mcp_token`** and restart the App. When set, direct non-Ingress access to port `8080/tcp` (both `/mcp` and `/api/*`/UI routes) requires `Authorization: Bearer <your-mcp-token>`, while Home Assistant Ingress and `/api/health` continue to work without a token.
 3. Point your MCP client at `http://<home-assistant-ip>:8080/mcp` with header:
    ```text
    Authorization: Bearer <your-mcp-token>

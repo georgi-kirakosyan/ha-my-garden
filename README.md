@@ -8,7 +8,7 @@ A self-hosted Home Assistant App (Add-on) and full-featured **Model Context Prot
 
 ## Highlights
 
-- **Native Frigate-in-HA Layout:** Slim `56px` left icon rail on desktop with hover tooltips, count badges, and a live SQLite indicator—automatically switching to a thumb-friendly bottom navigation bar on phones and the HA Companion App.
+- **Native Frigate-in-HA Layout:** Slim `56px` left icon rail on desktop with hover tooltips and count badges—automatically switching to a thumb-friendly bottom navigation bar on phones and the HA Companion App.
 - **Dark / Light / Auto Theme:** Follows your Home Assistant / OS preference automatically or cycles `Auto → Dark → Light` with zero flash on load.
 - **Ingress-First & Self-Contained:** Zero external runtime dependencies (Python 3 stdlib + optional Pillow/HEIC thumbnailing), relative URLs for seamless Home Assistant Ingress, and a single `garden.db` SQLite database.
 - **Full-Coverage MCP Server (38 Tools & 7 Resources):** Let AI assistants catalog plants with photos, publish pruning diagrams, schedule seasonal tasks with weather windows, and log care history via `POST /mcp` or stdio.

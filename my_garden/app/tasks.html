@@ -51,9 +51,9 @@
           <div class="form-field">
             <label for="newTaskPhase">Timing Phase</label>
             <select id="newTaskPhase">
-              <option value="now">Do Now (Nov–Dec)</option>
-              <option value="winter">Late Winter (Feb–Mar)</option>
-              <option value="spring">Spring &amp; Summer</option>
+              <option value="now">Do Now</option>
+              <option value="winter">Upcoming (Off-Season)</option>
+              <option value="spring">Next Season (Active Growth)</option>
             </select>
           </div>
           <div class="form-field">
@@ -99,7 +99,8 @@
         </div>
 
         <form class="add-drawer" id="careForm">
-          <h3 class="add-drawer-title">Log Completed Treatment or Work</h3>
+          <h3 class="add-drawer-title" id="careFormTitle">Log Completed Treatment or Work</h3>
+          <input type="hidden" id="editCareId" value="">
           <div class="form-grid">
             <div class="form-field">
               <label for="careDate">Date *</label>
@@ -124,7 +125,7 @@
           </div>
           <div class="form-actions">
             <button type="button" class="btn btn-outline btn-sm" id="cancelCareForm">Cancel</button>
-            <button type="submit" class="btn btn-primary btn-sm">Save Log Entry</button>
+            <button type="submit" class="btn btn-primary btn-sm" id="saveCareBtn">Save Log Entry</button>
           </div>
         </form>
 

@@ -8,10 +8,13 @@ import re
 import sqlite3
 from pathlib import Path
 
+from typing import Any
+
 REPO_DIR = Path(__file__).resolve().parent
 DB_PATH = REPO_DIR / "garden.db"
 
 _DATE_DIR_RE = re.compile(r"(?:^|/)photos/(\d{4}-\d{2}-\d{2})/")
+_URL_SCHEME_RE = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*):")
 
 
 def resolve_paths(
@@ -43,14 +46,32 @@ def _extract_date_from_path(path_str: str | None) -> str:
     return match.group(1) if match else ""
 
 
+def validate_safe_url(value: Any, field_name: str, *, allow_relative: bool = True) -> str | None:
+    """Validate that a URL or relative path uses only http(s) or relative paths without control chars."""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError(f"{field_name} must be a string")
+    s = value.strip()
+    if not s:
+        return ""
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in s):
+        raise ValueError(f"Invalid {field_name}: control characters are not allowed")
+    if s.startswith("//"):
+        raise ValueError(f"Invalid {field_name}: protocol-relative URLs are not allowed")
+    scheme_match = _URL_SCHEME_RE.match(s)
+    if scheme_match:
+        if scheme_match.group(1).lower() not in ("http", "https"):
+            raise ValueError(f"Invalid {field_name}: unsupported URL scheme")
+    elif not allow_relative:
+        raise ValueError(f"{field_name} must start with http:// or https://")
+    return s
+
+
 def normalize_guide_link(link: str | None) -> str | None:
     """Convert root-anchored /guides links into Ingress-safe relative guides.html links."""
-    if link is None:
-        return None
-    if not isinstance(link, str):
-        raise ValueError("guide_link must be a string")
-    s = link.strip()
-    if not s:
+    s = validate_safe_url(link, "guide_link", allow_relative=True)
+    if s is None or not s:
         return s
     if s.startswith("/guides.html"):
         return s[1:]
