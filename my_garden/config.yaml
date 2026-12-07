@@ -1,7 +1,7 @@
 name: "My Garden"
 version: "0.1.4"
 slug: "my_garden"
-description: "Visual plant catalog, seasonal care hub, photo archive, and full-featured MCP server backed by SQLite."
+description: "AI-ready local garden hub for Home Assistant — plant catalog, photo archive, pruning guides, seasonal tasks, and MCP server."
 url: "https://github.com/georgi-kirakosyan/ha-my-garden"
 arch:
   - aarch64

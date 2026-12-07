@@ -3,8 +3,9 @@ configuration:
     name: MCP Bearer Token
     description: >-
       Optional secret token required in the Authorization: Bearer header for
-      POST /mcp requests when port 8080/tcp is exposed. Strongly recommended if
-      you enable external access to the MCP endpoint.
+      all direct non-Ingress requests on port 8080/tcp (POST /mcp, API, UI, and
+      media). Strongly recommended whenever port 8080/tcp is exposed; Home
+      Assistant Ingress and /api/health remain accessible automatically.
   garden_name:
     name: Garden Name
     description: >-
